@@ -1,0 +1,98 @@
+namespace json_ledger
+
+fn rejects_with(entry: Entry, expected: LedgerError) {
+    let matched = try {
+        validate_entry(entry)?
+        false
+    } catch {
+        LedgerError.ZeroId => expected == LedgerError.ZeroId,
+        LedgerError.EmptyTitle => expected == LedgerError.EmptyTitle,
+        LedgerError.ZeroAmount => expected == LedgerError.ZeroAmount,
+    }
+    assert matched
+}
+
+test "validate_entry accepts valid entries and rejects invalid ones" {
+    let valid = Entry { id: 1, title: "Coffee", amount_cents: -450, tag: "food" }
+    validate_entry(valid)?
+
+    rejects_with(
+        Entry { id: 0, title: "Coffee", amount_cents: -450, tag: "food" },
+        LedgerError.ZeroId,
+    )
+    rejects_with(
+        Entry { id: 2, title: "   ", amount_cents: -450, tag: "food" },
+        LedgerError.EmptyTitle,
+    )
+    rejects_with(
+        Entry { id: 3, title: "Coffee", amount_cents: 0, tag: "food" },
+        LedgerError.ZeroAmount,
+    )
+}
+
+test "summarize_entries computes unfiltered and filtered totals" {
+    let entries: Vec<Entry> = [
+        Entry { id: 1, title: "Coffee", amount_cents: -450, tag: "food" },
+        Entry { id: 2, title: "Salary", amount_cents: 250000, tag: "income" },
+        Entry { id: 3, title: "Dinner", amount_cents: -2000, tag: "food" },
+        Entry { id: 4, title: "Bonus", amount_cents: 10000, tag: "income" },
+    ]
+
+    assert summarize_entries(entries, "") == Summary {
+        count: 4,
+        total_cents: 257550,
+        positive_cents: 260000,
+        negative_cents: -2450,
+    }
+    assert summarize_entries(entries, "food") == Summary {
+        count: 2,
+        total_cents: -2450,
+        positive_cents: 0,
+        negative_cents: -2450,
+    }
+    assert summarize_entries(entries, "missing") == Summary {
+        count: 0,
+        total_cents: 0,
+        positive_cents: 0,
+        negative_cents: 0,
+    }
+}
+
+test "load_ledger returns empty for a missing file" {
+    provide { std.sys.MemFs } {
+        let entries = load_ledger("missing.json")?
+        assert entries.is_empty()
+    }
+}
+
+test "append_entry and load_ledger round-trip" {
+    provide { std.sys.MemFs } {
+        let path = "ledger.json"
+        let summary = append_entry(
+            path,
+            Entry { id: 1, title: "Coffee", amount_cents: -450, tag: "food" },
+        )?
+        assert summary == Summary {
+            count: 1,
+            total_cents: -450,
+            positive_cents: 0,
+            negative_cents: -450,
+        }
+
+        let summary = append_entry(
+            path,
+            Entry { id: 2, title: "Salary", amount_cents: 250000, tag: "income" },
+        )?
+        assert summary == Summary {
+            count: 2,
+            total_cents: 249550,
+            positive_cents: 250000,
+            negative_cents: -450,
+        }
+
+        let loaded = load_ledger(path)?
+        assert loaded.len() == 2
+        assert loaded[0] == Entry { id: 1, title: "Coffee", amount_cents: -450, tag: "food" }
+        assert loaded[1] == Entry { id: 2, title: "Salary", amount_cents: 250000, tag: "income" }
+    }
+}

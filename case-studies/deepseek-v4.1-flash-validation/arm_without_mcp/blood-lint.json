@@ -1,0 +1,4 @@
+{
+  "allow": ["unwired_export"],
+  "affine": ["json_ledger.Summary", "json_ledger.LedgerError"]
+}

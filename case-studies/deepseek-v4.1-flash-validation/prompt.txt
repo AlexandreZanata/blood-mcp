@@ -1,0 +1,29 @@
+Create a complete, clean Blood 0.0.25 package in the current working directory named `json_ledger` (do NOT modify files outside the current directory).
+
+Requirements:
+1. `package.blood` with:
+   - `name: "json_ledger"`
+   - `version: "0.1.0"`
+   - `entry: "json_ledger.main"`
+   - `caps: [.Fs, .Stdio]` (no `.Net`).
+2. `ledger.blood` (in `namespace json_ledger`) containing:
+   - `@derive(std.Eq, std.Show, std.Json)` struct `Entry` with public fields: `id: u64`, `title: str`, `amount_cents: i64`, `tag: str`.
+   - `@derive(std.Eq, std.Show, std.Json)` struct `Summary` with public fields: `count: u64`, `total_cents: i64`, `positive_cents: i64`, `negative_cents: i64`.
+   - `@derive(std.Eq, std.Show)` error enum `LedgerError` with variants: `EmptyTitle`, `ZeroId`, `ZeroAmount`.
+   - Pure function `pub fn validate_entry(entry: Entry) fails { LedgerError }`: rejects `id == 0`, empty/whitespace-only `title`, and `amount_cents == 0`.
+   - Pure function `pub fn summarize_entries(entries: [Entry], tag_filter: str) -> Summary`: if `tag_filter` is empty summarizes all entries, otherwise only entries whose `tag == tag_filter`.
+   - Effectful function `pub fn load_ledger(path: str) -> Vec<Entry> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad }`: returns `[]` if `path` does not exist; otherwise reads UTF-8 text and decodes JSON array of `Entry`.
+   - Effectful function `pub fn append_entry(path: str, entry: Entry) -> Summary needs { std.sys.Fs } fails { LedgerError, std.sys.IoError, std.Malformed, std.json.Bad }`: validates `entry`, loads existing entries from `path` (or empty), appends `entry`, writes JSON back using `std.sys.write_text`, and returns `summarize_entries` for all entries.
+3. `main.blood` (in `namespace json_ledger`) with a minimal `pub fn main() -> u8 needs { std.sys.Stdio }` that prints a JSON summary of a small built-in sample ledger.
+4. `ledger_tests.blood` (in `namespace json_ledger`) with at least 4 tests:
+   - `validate_entry` accepts valid entries and fails with the right `LedgerError` variants on invalid ones.
+   - `summarize_entries` computes accurate totals both unfiltered and filtered by tag.
+   - `load_ledger` returns empty on a missing file inside `provide { std.sys.MemFs }`.
+   - `append_entry` + `load_ledger` round-trip works inside `provide { std.sys.MemFs }`.
+5. Ensure ALL of the following pass cleanly in the current directory before finishing:
+   - `blood check`
+   - `blood test`
+   - `blood lint` (0 errors, 0 warnings)
+   - `blood build --release -o ./json_ledger`
+
+Stop immediately once all 4 checks pass and print a short JSON summary of what you built and verified.

@@ -107,6 +107,10 @@ command = "/path/to/blood-mcp"
 | `BLOOD_TOOLCHAIN_DIR` | Override the toolchain root directory (must contain `share/skill/std.sig`). |
 | `BLOOD_MCP_CACHE` | Override where `index-*.db` SQLite files are stored (defaults to `$XDG_CACHE_HOME/blood-mcp` or `~/.cache/blood-mcp`). |
 
+## Case Study
+
+See [case-studies/deepseek-v4.1-flash-validation/REPORT.md](case-studies/deepseek-v4.1-flash-validation/REPORT.md) for a monitored A/B run (`opencode v2.5.1` + `opencode-go/deepseek-v4.1-flash`, `blood-mcp` OFF vs ON) measuring wall time, CPU, continuous 50 ms process-tree RSS, tokens, and tool calls — including honest trade-offs and v0.3 takeaways.
+
 ## Status
 
 Early MVP targeting Blood `0.0.25` (pre-alpha). Blood's first-party `mcp`, `mcp.stdio`, and `bsqlite` packages are marked early and may change before Blood 1.0.

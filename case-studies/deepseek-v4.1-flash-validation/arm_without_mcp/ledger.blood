@@ -1,0 +1,79 @@
+namespace json_ledger
+
+@derive(std.Eq, std.Show, std.Json)
+pub struct Entry {
+    pub id: u64,
+    pub title: str,
+    pub amount_cents: i64,
+    pub tag: str,
+}
+
+@derive(std.Eq, std.Show, std.Json)
+pub struct Summary {
+    pub count: u64,
+    pub total_cents: i64,
+    pub positive_cents: i64,
+    pub negative_cents: i64,
+}
+
+@derive(std.Eq, std.Show)
+pub enum LedgerError {
+    EmptyTitle,
+    ZeroId,
+    ZeroAmount,
+}
+
+pub fn validate_entry(entry: Entry) fails { LedgerError } {
+    if entry.id == 0 {
+        fail LedgerError.ZeroId
+    }
+    if entry.title.trim().is_empty() {
+        fail LedgerError.EmptyTitle
+    }
+    if entry.amount_cents == 0 {
+        fail LedgerError.ZeroAmount
+    }
+}
+
+pub fn summarize_entries(entries: [Entry], tag_filter: str) -> Summary {
+    let count: u64 = 0
+    let total_cents: i64 = 0
+    let positive_cents: i64 = 0
+    let negative_cents: i64 = 0
+    for entry in entries {
+        if tag_filter.is_empty() || entry.tag == tag_filter {
+            count = count + 1
+            total_cents = total_cents + entry.amount_cents
+            if entry.amount_cents > 0 {
+                positive_cents = positive_cents + entry.amount_cents
+            }
+            if entry.amount_cents < 0 {
+                negative_cents = negative_cents + entry.amount_cents
+            }
+        }
+    }
+    Summary {
+        count,
+        total_cents,
+        positive_cents,
+        negative_cents,
+    }
+}
+
+pub fn load_ledger(path: str) -> Vec<Entry> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let present = std.sys.Fs.exists(path)?
+    if !present {
+        return []
+    }
+    let text = std.sys.Fs.read_text(path)?
+    std.json.decode<Vec<Entry>>(text)?
+}
+
+pub fn append_entry(path: str, entry: Entry) -> Summary needs { std.sys.Fs } fails { LedgerError, std.sys.IoError, std.Malformed, std.json.Bad } {
+    validate_entry(entry)?
+    let entries = load_ledger(path)?
+    entries.push(entry.clone())
+    let text = std.json.encode(entries)
+    std.sys.write_text(path, text)?
+    summarize_entries(entries, "")
+}

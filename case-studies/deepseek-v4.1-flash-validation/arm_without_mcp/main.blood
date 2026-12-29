@@ -1,0 +1,17 @@
+namespace json_ledger
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    let entries: Vec<Entry> = [
+        Entry { id: 1, title: "Coffee", amount_cents: -450, tag: "food" },
+        Entry { id: 2, title: "Salary", amount_cents: 250000, tag: "income" },
+        Entry { id: 3, title: "Books", amount_cents: -3200, tag: "education" },
+    ]
+    let summary = summarize_entries(entries, "")
+    let output = std.json.encode(summary)
+    try {
+        std.sys.Stdio.write_out("$output\n")?
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+    }
+}

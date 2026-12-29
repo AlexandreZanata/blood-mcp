@@ -1,0 +1,1187 @@
+{
+  "environment": {
+    "timestamp_utc": "2026-12-29T19:46:21Z",
+    "os": "Linux-7.3.9-76070309-generic-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu_count_logical": 16,
+    "ram_total_gb": 31.05,
+    "ram_available_gb_start": 15.55,
+    "blood_version": "blood 0.0.25 (store vintage #e480e909)",
+    "blood_mcp_version": "blood-mcp 0.2.0 (blood 0.0.25 (store vintage #e480e909))",
+    "opencode_version": "opencode v2.5.1",
+    "clang_version": "Android (12285214, +pgo, +bolt, +lto, +mlgo, based on r522817b) clang version 18.0.2 (https://android.googlesource.com/toolchain/llvm-project d8003a456d14a3deb8054cdaa529ffbf02d9b262)",
+    "model": "opencode-go/deepseek-v4.1-flash",
+    "cache_db_bytes": 9814016
+  },
+  "arms": {
+    "without_mcp": {
+      "arm": "without_mcp",
+      "mcp_blood_enabled": false,
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 117.466,
+      "cpu_user_s": 25.88,
+      "cpu_sys_s": 9.7,
+      "cpu_total_s": 35.58,
+      "samples_taken": 1604,
+      "processes_observed": 42,
+      "peak_tree_rss_mb": 1300.19,
+      "avg_tree_rss_mb": 430.64,
+      "peak_rss_by_role_mb": {
+        "opencode": 484.91,
+        "blood-mcp": 0.0,
+        "blood": 905.86,
+        "clang": 86.95,
+        "other": 9.34
+      },
+      "steps": 18,
+      "tokens": {
+        "input": 46390,
+        "output": 5269,
+        "reasoning": 6629,
+        "cache_read": 629888,
+        "cache_write": 0
+      },
+      "total_tokens": 688176,
+      "cost_usd_reported": 0.0,
+      "tool_counts": {
+        "shell": 24,
+        "write": 5,
+        "edit": 3,
+        "grep": 1
+      },
+      "mcp_blood_calls": {},
+      "verification": {
+        "check": {
+          "ok": true,
+          "exit_code": 0,
+          "elapsed_s": 0.031,
+          "diagnostics_count": 0
+        },
+        "test": {
+          "ok": true,
+          "exit_code": 0,
+          "elapsed_s": 1.445,
+          "listed": 0,
+          "picked": 4,
+          "executed": 2,
+          "cached": 2,
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0,
+          "refused": 0
+        },
+        "lint": {
+          "ok": true,
+          "exit_code": 0,
+          "elapsed_s": 0.275,
+          "count": 0,
+          "errors": 0,
+          "warnings": 0,
+          "advice": 0
+        },
+        "build": {
+          "ok": true,
+          "exit_code": 0,
+          "elapsed_s": 0.026
+        },
+        "binary_bytes": 151000,
+        "binary_run": {
+          "ok": true,
+          "exit_code": 0,
+          "stdout": "{\"count\":3,\"total_cents\":246350,\"positive_cents\":250000,\"negative_cents\":-3650}"
+        },
+        "blood_files": [
+          "ledger.blood",
+          "ledger_tests.blood",
+          "main.blood",
+          "package.blood"
+        ],
+        "total_blood_lines": 200
+      },
+      "rss_timeline": [
+        {
+          "t_s": 0.031,
+          "total_mb": 34.09,
+          "opencode_mb": 34.09,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 1.899,
+          "total_mb": 385.78,
+          "opencode_mb": 385.78,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 3.748,
+          "total_mb": 371.73,
+          "opencode_mb": 371.73,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 5.501,
+          "total_mb": 387.82,
+          "opencode_mb": 387.82,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 7.235,
+          "total_mb": 381.48,
+          "opencode_mb": 381.48,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 8.931,
+          "total_mb": 381.51,
+          "opencode_mb": 381.51,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 10.633,
+          "total_mb": 381.76,
+          "opencode_mb": 381.76,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 12.304,
+          "total_mb": 389.88,
+          "opencode_mb": 389.88,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 14.126,
+          "total_mb": 386.48,
+          "opencode_mb": 386.48,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 16.006,
+          "total_mb": 533.1,
+          "opencode_mb": 378.59,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 148.84,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 18.088,
+          "total_mb": 383.1,
+          "opencode_mb": 383.1,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 20.211,
+          "total_mb": 380.84,
+          "opencode_mb": 380.84,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 22.311,
+          "total_mb": 446.44,
+          "opencode_mb": 383.64,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 53.45,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 24.859,
+          "total_mb": 501.87,
+          "opencode_mb": 382.55,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 115.65,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 27.078,
+          "total_mb": 384.15,
+          "opencode_mb": 384.15,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 29.073,
+          "total_mb": 384.0,
+          "opencode_mb": 384.0,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 31.076,
+          "total_mb": 385.29,
+          "opencode_mb": 385.29,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 32.891,
+          "total_mb": 384.94,
+          "opencode_mb": 384.94,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 34.712,
+          "total_mb": 384.72,
+          "opencode_mb": 384.72,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 36.502,
+          "total_mb": 385.39,
+          "opencode_mb": 385.39,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 38.29,
+          "total_mb": 385.34,
+          "opencode_mb": 385.34,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 40.132,
+          "total_mb": 387.28,
+          "opencode_mb": 387.28,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 41.862,
+          "total_mb": 387.72,
+          "opencode_mb": 387.72,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 43.692,
+          "total_mb": 388.46,
+          "opencode_mb": 388.46,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 45.389,
+          "total_mb": 389.4,
+          "opencode_mb": 389.4,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 47.031,
+          "total_mb": 390.86,
+          "opencode_mb": 390.86,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 48.866,
+          "total_mb": 393.17,
+          "opencode_mb": 393.17,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 50.696,
+          "total_mb": 395.61,
+          "opencode_mb": 395.61,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 52.743,
+          "total_mb": 387.16,
+          "opencode_mb": 387.16,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 54.961,
+          "total_mb": 392.1,
+          "opencode_mb": 392.1,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 57.224,
+          "total_mb": 391.95,
+          "opencode_mb": 391.95,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 59.41,
+          "total_mb": 863.55,
+          "opencode_mb": 394.34,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 469.21,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 61.694,
+          "total_mb": 641.67,
+          "opencode_mb": 394.69,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 246.98,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 64.013,
+          "total_mb": 398.36,
+          "opencode_mb": 398.36,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 65.709,
+          "total_mb": 398.38,
+          "opencode_mb": 398.38,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 67.503,
+          "total_mb": 395.12,
+          "opencode_mb": 395.12,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 69.392,
+          "total_mb": 399.77,
+          "opencode_mb": 399.77,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 71.226,
+          "total_mb": 647.59,
+          "opencode_mb": 405.21,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 242.38,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 72.936,
+          "total_mb": 412.3,
+          "opencode_mb": 412.3,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 74.626,
+          "total_mb": 412.92,
+          "opencode_mb": 412.92,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 76.354,
+          "total_mb": 423.27,
+          "opencode_mb": 423.27,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 78.177,
+          "total_mb": 671.55,
+          "opencode_mb": 433.07,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 238.48,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 79.961,
+          "total_mb": 444.01,
+          "opencode_mb": 444.01,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 81.61,
+          "total_mb": 443.79,
+          "opencode_mb": 443.79,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 83.495,
+          "total_mb": 458.66,
+          "opencode_mb": 458.66,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 85.369,
+          "total_mb": 460.98,
+          "opencode_mb": 460.98,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 87.508,
+          "total_mb": 463.87,
+          "opencode_mb": 463.87,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 89.628,
+          "total_mb": 479.07,
+          "opencode_mb": 479.07,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 91.85,
+          "total_mb": 480.84,
+          "opencode_mb": 480.84,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 94.012,
+          "total_mb": 444.76,
+          "opencode_mb": 444.76,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 96.149,
+          "total_mb": 417.73,
+          "opencode_mb": 417.73,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 98.069,
+          "total_mb": 422.43,
+          "opencode_mb": 422.43,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 99.99,
+          "total_mb": 422.86,
+          "opencode_mb": 422.86,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 101.65,
+          "total_mb": 423.26,
+          "opencode_mb": 423.26,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 103.374,
+          "total_mb": 423.46,
+          "opencode_mb": 423.46,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 105.088,
+          "total_mb": 421.42,
+          "opencode_mb": 421.42,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 106.757,
+          "total_mb": 421.29,
+          "opencode_mb": 421.29,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 108.527,
+          "total_mb": 425.93,
+          "opencode_mb": 425.93,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 110.367,
+          "total_mb": 666.32,
+          "opencode_mb": 427.36,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 238.97,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 112.165,
+          "total_mb": 431.46,
+          "opencode_mb": 431.46,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 113.944,
+          "total_mb": 432.0,
+          "opencode_mb": 432.0,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 116.023,
+          "total_mb": 442.05,
+          "opencode_mb": 442.05,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        }
+      ],
+      "final_text_preview": "{\n  \"package\": \"json_ledger\",\n  \"version\": \"0.1.0\",\n  \"files\": [\n    \"package.blood\",\n    \"ledger.blood\",\n    \"main.blood\",\n    \"ledger_tests.blood\",\n    \"blood-lint.json\"\n  ],\n  \"verified\": {\n    \"blood check\": \"ok\",\n    \"blood test\": \"4 passed, 0 failed\",\n    \"blood lint\": \"0 findings\",\n    \"blood build --release -o ./json_ledger\": \"ok\"\n  },\n  \"sample_output\": {\n    \"count\": 3,\n    \"total_cents\": 246350,\n    \"positive_cents\": 250000,\n    \"negative_cents\": -3650\n  }\n}"
+    },
+    "with_mcp": {
+      "arm": "with_mcp",
+      "mcp_blood_enabled": true,
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 114.968,
+      "cpu_user_s": 24.96,
+      "cpu_sys_s": 5.18,
+      "cpu_total_s": 30.14,
+      "samples_taken": 1453,
+      "processes_observed": 21,
+      "peak_tree_rss_mb": 883.9,
+      "avg_tree_rss_mb": 417.88,
+      "peak_rss_by_role_mb": {
+        "opencode": 446.64,
+        "blood-mcp": 15.16,
+        "blood": 464.99,
+        "clang": 85.5,
+        "other": 3.57
+      },
+      "steps": 18,
+      "tokens": {
+        "input": 50537,
+        "output": 5204,
+        "reasoning": 6291,
+        "cache_read": 674816,
+        "cache_write": 0
+      },
+      "total_tokens": 736848,
+      "cost_usd_reported": 0.0,
+      "tool_counts": {
+        "execute": 10,
+        "shell": 12,
+        "write": 5,
+        "edit": 5
+      },
+      "mcp_blood_calls": {
+        "blood_guide": 4,
+        "blood_search_symbols": 2,
+        "blood_get_symbol": 2,
+        "blood_examples": 2
+      },
+      "verification": {
+        "check": {
+          "ok": true,
+          "exit_code": 0,
+          "elapsed_s": 0.018,
+          "diagnostics_count": 0
+        },
+        "test": {
+          "ok": true,
+          "exit_code": 0,
+          "elapsed_s": 0.663,
+          "listed": 0,
+          "picked": 5,
+          "executed": 2,
+          "cached": 3,
+          "passed": 5,
+          "failed": 0,
+          "skipped": 0,
+          "refused": 0
+        },
+        "lint": {
+          "ok": true,
+          "exit_code": 0,
+          "elapsed_s": 0.126,
+          "count": 0,
+          "errors": 0,
+          "warnings": 0,
+          "advice": 0
+        },
+        "build": {
+          "ok": true,
+          "exit_code": 0,
+          "elapsed_s": 0.01
+        },
+        "binary_bytes": 144984,
+        "binary_run": {
+          "ok": true,
+          "exit_code": 0,
+          "stdout": "{\"count\":3,\"total_cents\":125500,\"positive_cents\":250000,\"negative_cents\":-124500}"
+        },
+        "blood_files": [
+          "ledger.blood",
+          "ledger_tests.blood",
+          "main.blood",
+          "package.blood"
+        ],
+        "total_blood_lines": 206
+      },
+      "rss_timeline": [
+        {
+          "t_s": 0.048,
+          "total_mb": 25.02,
+          "opencode_mb": 25.02,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 2.178,
+          "total_mb": 247.64,
+          "opencode_mb": 247.64,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 4.725,
+          "total_mb": 356.15,
+          "opencode_mb": 356.15,
+          "blood_mcp_mb": 0.0,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 6.851,
+          "total_mb": 372.51,
+          "opencode_mb": 365.13,
+          "blood_mcp_mb": 7.38,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 9.111,
+          "total_mb": 393.01,
+          "opencode_mb": 385.64,
+          "blood_mcp_mb": 7.38,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 10.972,
+          "total_mb": 411.69,
+          "opencode_mb": 396.55,
+          "blood_mcp_mb": 15.14,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 12.664,
+          "total_mb": 407.07,
+          "opencode_mb": 391.94,
+          "blood_mcp_mb": 15.14,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 14.239,
+          "total_mb": 411.61,
+          "opencode_mb": 396.47,
+          "blood_mcp_mb": 15.14,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 15.786,
+          "total_mb": 410.31,
+          "opencode_mb": 395.18,
+          "blood_mcp_mb": 15.14,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 17.374,
+          "total_mb": 410.26,
+          "opencode_mb": 395.12,
+          "blood_mcp_mb": 15.14,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 18.875,
+          "total_mb": 413.51,
+          "opencode_mb": 398.37,
+          "blood_mcp_mb": 15.14,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 20.44,
+          "total_mb": 413.9,
+          "opencode_mb": 398.77,
+          "blood_mcp_mb": 15.14,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 22.104,
+          "total_mb": 412.93,
+          "opencode_mb": 397.79,
+          "blood_mcp_mb": 15.14,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 23.928,
+          "total_mb": 412.84,
+          "opencode_mb": 397.71,
+          "blood_mcp_mb": 15.14,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 25.857,
+          "total_mb": 413.7,
+          "opencode_mb": 398.56,
+          "blood_mcp_mb": 15.14,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 27.932,
+          "total_mb": 412.84,
+          "opencode_mb": 397.7,
+          "blood_mcp_mb": 15.14,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 30.256,
+          "total_mb": 406.21,
+          "opencode_mb": 391.05,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 32.577,
+          "total_mb": 402.98,
+          "opencode_mb": 387.82,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 34.742,
+          "total_mb": 403.32,
+          "opencode_mb": 388.16,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 37.865,
+          "total_mb": 402.85,
+          "opencode_mb": 387.69,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 40.164,
+          "total_mb": 402.94,
+          "opencode_mb": 387.78,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 42.202,
+          "total_mb": 403.37,
+          "opencode_mb": 388.21,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 43.834,
+          "total_mb": 403.93,
+          "opencode_mb": 388.77,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 45.472,
+          "total_mb": 403.32,
+          "opencode_mb": 388.16,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 47.079,
+          "total_mb": 403.02,
+          "opencode_mb": 387.86,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 48.561,
+          "total_mb": 403.44,
+          "opencode_mb": 388.28,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 50.017,
+          "total_mb": 404.04,
+          "opencode_mb": 388.88,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 51.586,
+          "total_mb": 403.87,
+          "opencode_mb": 388.71,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 53.363,
+          "total_mb": 404.09,
+          "opencode_mb": 388.93,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 55.03,
+          "total_mb": 405.05,
+          "opencode_mb": 389.89,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 56.989,
+          "total_mb": 406.14,
+          "opencode_mb": 390.98,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 58.81,
+          "total_mb": 405.95,
+          "opencode_mb": 390.79,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 60.688,
+          "total_mb": 405.41,
+          "opencode_mb": 390.25,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 62.734,
+          "total_mb": 467.53,
+          "opencode_mb": 391.45,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 60.92,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 64.738,
+          "total_mb": 410.98,
+          "opencode_mb": 395.82,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 66.838,
+          "total_mb": 411.56,
+          "opencode_mb": 396.4,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 68.872,
+          "total_mb": 419.55,
+          "opencode_mb": 404.39,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 71.025,
+          "total_mb": 421.22,
+          "opencode_mb": 406.06,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 73.011,
+          "total_mb": 434.23,
+          "opencode_mb": 419.07,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 75.137,
+          "total_mb": 490.97,
+          "opencode_mb": 423.25,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 52.56,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 76.856,
+          "total_mb": 448.29,
+          "opencode_mb": 433.13,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 78.482,
+          "total_mb": 450.5,
+          "opencode_mb": 435.34,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 80.141,
+          "total_mb": 421.11,
+          "opencode_mb": 405.95,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 81.869,
+          "total_mb": 418.11,
+          "opencode_mb": 402.95,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 83.513,
+          "total_mb": 421.5,
+          "opencode_mb": 406.34,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 85.138,
+          "total_mb": 419.4,
+          "opencode_mb": 404.24,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 86.807,
+          "total_mb": 420.65,
+          "opencode_mb": 405.49,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 88.566,
+          "total_mb": 680.69,
+          "opencode_mb": 407.04,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 258.49,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 90.353,
+          "total_mb": 407.14,
+          "opencode_mb": 391.98,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 92.073,
+          "total_mb": 408.79,
+          "opencode_mb": 393.63,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 93.897,
+          "total_mb": 406.2,
+          "opencode_mb": 391.04,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 95.753,
+          "total_mb": 409.5,
+          "opencode_mb": 394.34,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 97.678,
+          "total_mb": 409.93,
+          "opencode_mb": 394.77,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 99.721,
+          "total_mb": 414.71,
+          "opencode_mb": 399.55,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 101.722,
+          "total_mb": 411.49,
+          "opencode_mb": 396.33,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 104.104,
+          "total_mb": 654.83,
+          "opencode_mb": 397.25,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 242.42,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 106.152,
+          "total_mb": 413.58,
+          "opencode_mb": 398.42,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 108.242,
+          "total_mb": 413.54,
+          "opencode_mb": 398.38,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 110.534,
+          "total_mb": 417.27,
+          "opencode_mb": 398.54,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 112.227,
+          "total_mb": 417.12,
+          "opencode_mb": 401.96,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        },
+        {
+          "t_s": 114.012,
+          "total_mb": 417.47,
+          "opencode_mb": 402.31,
+          "blood_mcp_mb": 15.16,
+          "blood_mb": 0.0,
+          "clang_mb": 0.0
+        }
+      ],
+      "final_text_preview": "```json\n{\n  \"package\": \"json_ledger\",\n  \"version\": \"0.1.0\",\n  \"files\": [\n    \"package.blood\",\n    \"ledger.blood\",\n    \"main.blood\",\n    \"ledger_tests.blood\",\n    \"blood-lint.json\"\n  ],\n  \"verified\": {\n    \"blood_check\": \"ok\",\n    \"blood_test\": \"5 passed, 0 failed\",\n    \"blood_lint\": \"0 findings\",\n    \"blood_build_release\": \"ok -> ./json_ledger\"\n  },\n  \"sample_output\": {\n    \"count\": 3,\n    \"total_cents\": 125500,\n    \"positive_cents\": 250000,\n    \"negative_cents\": -124500\n  }\n}\n```"
+    }
+  }
+}

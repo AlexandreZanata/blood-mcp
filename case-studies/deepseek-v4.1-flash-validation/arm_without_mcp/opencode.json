@@ -1,0 +1,12 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "blood": {
+      "type": "local",
+      "command": [
+        "/home/iiii/PESSOAL-PROJETOS-ALEXANDRE/blood-mcp/blood-mcp"
+      ],
+      "enabled": false
+    }
+  }
+}

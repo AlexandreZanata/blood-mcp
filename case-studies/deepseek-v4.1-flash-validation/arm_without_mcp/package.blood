@@ -1,0 +1,6 @@
+Package {
+    name: "json_ledger"
+    version: "0.1.0"
+    entry: "json_ledger.main"
+    caps: [.Fs, .Stdio]
+}
