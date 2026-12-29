@@ -2,6 +2,22 @@
 
 All notable changes to `blood-mcp` are documented here.
 
+## [0.6.0] - 2026-12-29
+
+### Added
+- `.github/workflows/release.yml`: automated release workflow on `v*` tags that verifies (`blood pkg update && blood check && blood test && blood lint && validate_product.py`), builds `blood-mcp-linux-x86_64`, generates `blood-mcp-linux-x86_64.sha256`, and attaches both to the GitHub Release.
+- CI, Release, Blood compatibility (`0.0.25 | 0.0.26`), and MIT badges plus prebuilt binary install instructions in `README.md`.
+- Cross-client MCP verification documented in `VALIDATION.md` (live tool calls verified on **OpenCode** and **Codex**; MCP stdio health check verified on **Claude Code**, while headless `claude -p` tool-call test could not run due to an expired local OAuth session).
+- Fixed `README.md` prebuilt binary SHA-256 verification snippet to match `blood-mcp-linux-x86_64.sha256` target filename.
+
+## [0.5.1] - 2026-12-29
+
+### Fixed
+- Declared `jsonrpc` directly in `package.blood` for Blood `0.0.26` (`undeclared_dep`).
+- Added `$HOME/.blood/bin` to `$GITHUB_PATH` and `blood pkg update` in `.github/workflows/ci.yml`.
+- Resolved binary path via `Path.resolve()` in `scripts/validate_product.py`.
+- Validated green on GitHub Actions Ubuntu CI run `52620365521` (`blood 0.0.26`, `1m57s`).
+
 ## [0.5.0] - 2026-12-29
 
 ### Changed

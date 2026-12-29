@@ -110,3 +110,28 @@ Raw machine-readable reports:
 | `semver_lite` | **`v0.5.0`** | 82.75 s | **14.69 s (−8.9%)** | 15 | **466,234 (−7.6%)** | **30,037 (−34.9%)** | **15.64 MB** | **8/8** | **0/0/0** | none |
 
 Raw files: [case-studies/validation_v05_product.json](case-studies/validation_v05_product.json) · [case-studies/validation_v05_tasks.json](case-studies/validation_v05_tasks.json).
+
+---
+
+## 7. `v0.6.0` Release Automation & Cross-Client Validation
+
+`v0.6.0` adds `.github/workflows/release.yml` (automated `blood-mcp-linux-x86_64` + `.sha256` release assets on `v*` tags), CI/Release/Blood/MIT badges and prebuilt-binary install docs in `README.md`, and cross-client MCP verification.
+
+### Local Verification (`blood 0.0.25 (store vintage #e480e909)`)
+
+| Check | Result |
+|---|---|
+| `blood check` | `ok: check` |
+| `blood test` | **19 / 19 passed** (`executed=5`, `cached=14`, 0 failed/skipped/refused) |
+| `blood lint` | **`ok: 0 lint findings`** |
+| `blood build --release -o ./blood-mcp` | `blood-mcp 0.6.0 (blood 0.0.25 (store vintage #e480e909))` |
+| `python3 scripts/validate_product.py ./blood-mcp` | **PASS** (cold reindex `1,240.0 ms`, warm info `6.7 ms`, compact search `455 B`, compact verify `2,217 B`, 50q p50/p95/max `26.33 / 36.3 / 40.54 ms`, peak RSS `15.57 MB`) |
+| GitHub Actions Ubuntu CI baseline (`3ce5705`, `v0.5.1`) | Run `52620365521` — **`success`** (`1m57s`) on `blood 0.0.26` |
+
+### Cross-Client MCP Verification
+
+| Client | MCP Registration Check | Live Tool Calls (`blood_info`, `blood_search_symbols`, `blood_verify`) |
+|---|---|---|
+| **OpenCode** | `opencode mcp list` (in repo): `✓ blood connected` | **PASS** — called all 3 tools in parallel; compact 3-line search output, `blood_verify` `ok: true`, `passed: 1`, `lint: 0/0/0` |
+| **Codex** | `codex mcp list`: `blood enabled` | **PASS** — called all 3 tools (`exit 0`, 25 s, 6,766 tokens); `std: 6620`, `pkg: 19096`, `diagnostics: 92`, `examples: 16`, `blood_verify` `ok: true`, `passed: 1`, `lint: 0/0/0` |
+| **Claude Code** | `claude mcp list`: `blood ... - ✔ Connected` | **BLOCKED (local auth)** — headless `claude -p` returned `OAuth session expired and could not be refreshed`; stdio connection verified, live LLM turn requires local re-auth |

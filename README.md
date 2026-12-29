@@ -1,5 +1,10 @@
 # blood-mcp
 
+[![CI](https://github.com/AlexandreZanata/blood-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/AlexandreZanata/blood-mcp/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/AlexandreZanata/blood-mcp)](https://github.com/AlexandreZanata/blood-mcp/releases)
+[![Blood](https://img.shields.io/badge/Blood-0.0.25%20%7C%200.0.26-b91c1c)](https://blood-lang.org)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 **Local MCP server and SQLite-backed exact index for your installed [Blood](https://blood-lang.org) toolchain — written in Blood itself.**
 
 Pre-alpha languages move fast: `blood 0.0.25` today, breaking changes next week. AI coding agents (OpenCode, Claude Code, Codex, Cursor) routinely hallucinate old syntax, wrong `needs`/`fails` effect rows, or removed stdlib functions.
@@ -38,7 +43,22 @@ Pre-alpha languages move fast: `blood 0.0.25` today, breaking changes next week.
 - `blood://references/language.md`
 - `blood://migrations/UPGRADE.md`
 
-## Build
+## Install
+
+### Prebuilt binary (Linux `x86_64`)
+
+Download the latest release binary and verify its SHA-256 checksum (no Clang required):
+
+```sh
+curl -fsSL -o blood-mcp-linux-x86_64 https://github.com/AlexandreZanata/blood-mcp/releases/latest/download/blood-mcp-linux-x86_64
+curl -fsSL -o blood-mcp-linux-x86_64.sha256 https://github.com/AlexandreZanata/blood-mcp/releases/latest/download/blood-mcp-linux-x86_64.sha256
+sha256sum -c blood-mcp-linux-x86_64.sha256
+chmod +x blood-mcp-linux-x86_64
+mkdir -p ~/.local/bin && mv blood-mcp-linux-x86_64 ~/.local/bin/blood-mcp
+rm -f blood-mcp-linux-x86_64.sha256
+```
+
+### Build from source
 
 Requires Blood (`0.0.25+`) and Clang 16+ (or `BLOOD_CC=/path/to/clang`):
 
@@ -113,14 +133,14 @@ command = "/path/to/blood-mcp"
 
 ## Validation & Case Studies
 
-* **Full Validation Report (`v0.4.0` → `v0.5.0`):** [VALIDATION.md](VALIDATION.md) — **19/19 Blood tests**, **0 lint findings**, **54 adversarial/protocol/security checks**, **6.6 ms** warm startup, **19.56 ms p50** (persistent `bsqlite` handle) / **15.55 MB RSS**, compact defaults (−84% search bytes, −73% verify bytes), and **up to −29.4% fewer LLM tokens / −31.7% faster wall time** on `json_ledger`.
+* **Full Validation Report (`v0.4.0` → `v0.6.0`):** [VALIDATION.md](VALIDATION.md) — **19/19 Blood tests**, **0 lint findings**, **54 adversarial/protocol/security checks**, **6.6–6.7 ms** warm startup, **19.56 ms p50** (`v0.5.0`, persistent `bsqlite` handle) / **15.55–15.57 MB RSS**, compact defaults (−84% search bytes, −73% verify bytes), **up to −29.4% fewer LLM tokens / −31.7% faster wall time** on `json_ledger`, and cross-client MCP verification (OpenCode, Codex, Claude Code).
 * **v0.2 baseline (`blood-mcp` OFF vs ON):** [case-studies/deepseek-v4.1-flash-validation/REPORT.md](case-studies/deepseek-v4.1-flash-validation/REPORT.md)
 * **v0.3 `/tmp`-isolated follow-up:** [case-studies/deepseek-v4.1-flash-validation/REPORT_V03.md](case-studies/deepseek-v4.1-flash-validation/REPORT_V03.md)
 * **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 
 ## Status
 
-Validated **`v0.5.0`** targeting Blood `0.0.25+` (pre-alpha). Blood's first-party `mcp`, `mcp.stdio`, and `bsqlite` packages are marked early and may evolve before Blood 1.0. Run `python3 scripts/validate_product.py ./blood-mcp` after upgrading toolchains.
+Validated **`v0.6.0`** targeting Blood `0.0.25+` (pre-alpha). Blood's first-party `mcp`, `mcp.stdio`, and `bsqlite` packages are marked early and may evolve before Blood 1.0. Run `python3 scripts/validate_product.py ./blood-mcp` after upgrading toolchains.
 
 ## License
 
