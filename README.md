@@ -25,7 +25,7 @@ Pre-alpha languages move fast: `blood 0.0.25` today, breaking changes next week.
 | `blood_info` | Installed compiler version, toolchain paths, and SQLite index counts. |
 | `blood_search_symbols` | Multi-token, exact-segment-ranked, effect-aware SQL search over all indexed `std.sig` + `pkg.sig` rows (`scope`, `kind`, `pkg`, `needs`, `fails`, `limit`). Defaults to `format="compact"` (1 line per signature, −84% bytes); pass `format="json"` for full records. |
 | `blood_get_symbol` | Exact indexed signatures for a symbol, plus optional `blood show --sig` in a project directory. |
-| `blood_guide` | Compact plain-text/Markdown `blood guide <topic>` output directly from the installed compiler; supports `section` (`## ` heading filter), `max_chars` (UTF-8 safe), and optional `format="json"`. |
+| `blood_guide` | Search or read all 16 `blood guide` topics (**100 indexed `## ` sections** in `bsqlite`, zero subprocesses). Pass `query` to find matching sections across all topics in ONE call, or `topic` (+ optional `section` heading filter, UTF-8-safe `max_chars`, or `format="json"`). |
 | `blood_examples` | Search bundled `share/skill/examples/*.blood` by **both filename and full source content** (multi-word queries with snippets from `bsqlite`), list all, or read one via `name`. |
 | `blood_diagnostics_ref` | Look up checker diagnostic codes (e.g. `view_escapes`, `service_wiring`, `moved_read_param`). |
 | `blood_check` | Prefer over shell: run `blood --json check` and auto-attach matching `Raised when` / `Fix` hints from `errors.md` (`include_raw: false` default). |
@@ -137,14 +137,14 @@ command = "/path/to/blood-mcp"
 
 ## Validation & Case Studies
 
-* **Full Validation Report (`v0.4.0` → `v0.8.0`):** [VALIDATION.md](VALIDATION.md) — **23/23 Blood tests**, **0 lint findings**, **63 adversarial/protocol/ranking/security checks**, **15.54 MB RSS**, compact defaults (−84.3% search bytes, −82.9% verify bytes vs `v0.4.0`), and isolated `deepseek-v4.1-flash` benchmarks (**−40.7% total tokens / −68.0% CPU** on `json_ledger`, **−42.4% input tokens / −55.3% CPU** on `semver_lite` vs `v0.4.0`).
+* **Full Validation Report (`v0.4.0` → `v0.9.0`):** [VALIDATION.md](VALIDATION.md) — **25/25 Blood tests**, **0 lint findings**, **66 adversarial/protocol/ranking/guide/security checks**, **100 indexed guide sections** (zero subprocesses), **2.9 ms** warm startup, **16.49 ms p50**, **15.68 MB steady-state RSS**, compact defaults (−84.3% search bytes, −82.9% verify bytes vs `v0.4.0`), and isolated `deepseek-v4.1-flash` benchmarks (**−76.1% CPU / −40% `blood_guide` calls** on `json_ledger`, **−63.9% CPU / 1 shell call** on `semver_lite` vs `v0.4.0`).
 * **v0.2 baseline (`blood-mcp` OFF vs ON):** [case-studies/deepseek-v4.1-flash-validation/REPORT.md](case-studies/deepseek-v4.1-flash-validation/REPORT.md)
 * **v0.3 `/tmp`-isolated follow-up:** [case-studies/deepseek-v4.1-flash-validation/REPORT_V03.md](case-studies/deepseek-v4.1-flash-validation/REPORT_V03.md)
 * **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 
 ## Status
 
-Validated **`v0.8.0`** targeting Blood `0.0.25+` (pre-alpha). Blood's first-party `mcp`, `mcp.stdio`, and `bsqlite` packages are marked early and may evolve before Blood 1.0. Run `python3 scripts/validate_product.py ./blood-mcp` after upgrading toolchains.
+Validated **`v0.9.0`** targeting Blood `0.0.25+` (pre-alpha). Blood's first-party `mcp`, `mcp.stdio`, and `bsqlite` packages are marked early and may evolve before Blood 1.0. Run `python3 scripts/validate_product.py ./blood-mcp` after upgrading toolchains.
 
 ## License
 

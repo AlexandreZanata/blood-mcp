@@ -31,8 +31,17 @@ pub struct GetSymbolPayload {
 pub struct GuideArgs {
     pub topic: str = "list",
     pub section: str = "",
+    pub query: str = "",
+    pub limit: u64 = 3,
     pub format: str = "text",
     pub max_chars: u64 = 0,
+}
+
+@derive(std.Eq, std.Show, std.Json)
+pub struct GuideSearchPayload {
+    pub query: str,
+    pub count: u64,
+    pub hits: Vec<GuideHit>,
 }
 
 @derive(std.Eq, std.Show, std.Json)
@@ -126,9 +135,9 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
 
         mcp.Tool.new(
             "blood_guide",
-            "Read compact plain-text/Markdown documentation directly from the installed compiler (`blood guide <topic>`). Always pass `topic` (e.g. \"overview\", \"std\", \"language\", \"packages\"); if `topic` is omitted and `section` matches a topic name, it resolves automatically. Use `section` to extract only one `## ` heading, `max_chars` to cap bytes, or `format=\"json\"` for raw JSON.",
-            schema_or_empty(r#"{"type":"object","properties":{"topic":{"type":"string","default":"list","description":"Guide topic id (overview, std, language, ownership, effects, bytes, packages, concurrency, testing, ui, perf, ffi, style, naming, traps, upgrading, or list)"},"section":{"type":"string","description":"Optional substring matching a `## ` Markdown heading inside `topic` to return only that section"},"format":{"type":"string","enum":["text","json"],"default":"text","description":"Compact plain Markdown text (default) or raw JSON"},"max_chars":{"type":"integer","minimum":0,"default":0,"description":"Optional UTF-8-safe byte cap (0 = unlimited)"}},"additionalProperties":false}"#),
-        ).with_annotations(ro_annotations("Read Blood Guide")),
+            "Search or read documentation from the installed Blood compiler (`blood guide`), indexed locally in SQLite (zero subprocesses). Prefer `query` to search all 16 topics in ONE call (returns top matching `## ` sections); or pass `topic` (e.g. \"overview\", \"std\", \"language\", \"packages\") with optional `section` heading filter and UTF-8-safe `max_chars`.",
+            schema_or_empty(r#"{"type":"object","properties":{"query":{"type":"string","description":"Free-text multi-word query searched across all 16 indexed guide topics in one call (e.g. \"derive Json error enum\" or \"MemFs TempDir\")"},"limit":{"type":"integer","minimum":1,"maximum":10,"default":3,"description":"Max matching sections when using `query`"},"topic":{"type":"string","default":"list","description":"Guide topic id (overview, std, language, ownership, effects, bytes, packages, concurrency, testing, ui, perf, ffi, style, naming, traps, upgrading, or list)"},"section":{"type":"string","description":"Optional substring matching a `## ` Markdown heading inside `topic` to return only that section"},"format":{"type":"string","enum":["text","json"],"default":"text","description":"Compact plain Markdown text (default) or structured JSON"},"max_chars":{"type":"integer","minimum":0,"default":0,"description":"Optional UTF-8-safe byte cap (0 = unlimited for topic reads, 3500 default for query search)"}},"additionalProperties":false}"#),
+        ).with_annotations(ro_annotations("Search/Read Blood Guide")),
 
         mcp.Tool.new(
             "blood_examples",
@@ -302,8 +311,37 @@ pub fn dispatch_tool(
         let args = try { call.decode<GuideArgs>()? } catch {
             e => return (mcp.Tool.Result.error("invalid arguments: ${e.format()}"), .None),
         }
-        let (topic, effective_section) = resolve_guide_target(args.topic, args.section)
         let want_json = ascii_lower(trim_ascii(args.format)) == "json"
+        if !trim_ascii(args.query).is_empty() {
+            let res = match try search_guide_sections_db(mut db, args.query, args.limit) {
+                .Ok(hits) => {
+                    if want_json {
+                        structured_or_err(GuideSearchPayload { query: args.query, count: hits.len(), hits })
+                    } else {
+                        let cap = if args.max_chars > 0 { args.max_chars } else { 3500u64 }
+                        mcp.Tool.Result.text(format_guide_hits_compact(hits.view_of(), cap))
+                    }
+                }
+                .Err(e) => mcp.Tool.Result.error("guide search failed: ${e.message}"),
+            }
+            return (res, .None)
+        }
+        let (topic, effective_section) = resolve_guide_target(args.topic, args.section)
+        if !want_json && topic != "list" {
+            if load_guide_topic_from_db(mut db, topic) is .Some(cached_md) {
+                let body = if effective_section.is_empty() {
+                    cached_md
+                } else {
+                    extract_guide_section(cached_md, effective_section)
+                }
+                let final_body = if args.max_chars > 0 {
+                    truncate_utf8_safe(body, args.max_chars, "\n... [truncated; pass `section` or `max_chars: 0`]")
+                } else {
+                    body
+                }
+                return (mcp.Tool.Result.text(final_body), .None)
+            }
+        }
         let cmd_args: Vec<str> = if want_json { ["--json", "guide", topic.clone()] } else { ["guide", topic.clone()] }
         let res = match try run_blood_cli(info, "", cmd_args, 15) {
             .Ok(out) => {

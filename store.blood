@@ -9,6 +9,7 @@ pub struct IndexStats {
     pub pkg_count: u64,
     pub diag_count: u64,
     pub example_count: u64,
+    pub guide_count: u64,
     pub rebuilt: bool,
 }
 
@@ -80,6 +81,13 @@ CREATE TABLE IF NOT EXISTS examples (
     rel_path TEXT PRIMARY KEY,
     content TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS guide_sections (
+    id INTEGER PRIMARY KEY,
+    topic TEXT NOT NULL,
+    heading TEXT NOT NULL,
+    content TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_guide_topic ON guide_sections(topic);
 "
     let _ = try { db.exec(ddl)? } catch {
         e => fail map_db_err("init_schema", e),
@@ -111,6 +119,7 @@ pub fn load_existing_stats(info: ToolchainInfo) -> Option<IndexStats> needs { st
         let pkg_s = read_meta(mut db, "pkg_count")? ?? "0"
         let diag_s = read_meta(mut db, "diag_count")? ?? "0"
         let ex_s = read_meta(mut db, "example_count")? ?? return .None
+        let guide_s = read_meta(mut db, "guide_count")? ?? return .None
         IndexStats {
             blood_version: ver,
             index_db_path: info.index_db_path.clone(),
@@ -118,6 +127,7 @@ pub fn load_existing_stats(info: ToolchainInfo) -> Option<IndexStats> needs { st
             pkg_count: std.num.parse_u64(pkg_s) ?? 0,
             diag_count: std.num.parse_u64(diag_s) ?? 0,
             example_count: std.num.parse_u64(ex_s) ?? 0,
+            guide_count: std.num.parse_u64(guide_s) ?? 0,
             rebuilt: false,
         }
     }
@@ -166,9 +176,24 @@ priv fn load_example_entries(skill_dir: str) -> Vec<(str, str)> needs { std.sys.
     out
 }
 
+priv fn load_guide_entries(info: ToolchainInfo) -> Vec<GuideSection> needs { std.sys.Process } {
+    let out: Vec<GuideSection> = []
+    for topic in known_guide_topics() {
+        if (try run_blood_cli(info, "", ["guide", topic.clone()], 10)) is .Ok(res) {
+            if res.ok && !trim_ascii(res.stdout).is_empty() {
+                let secs = split_guide_sections(topic, res.stdout)
+                for sec in move secs {
+                    out.push(move sec)
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Rebuilds the SQLite index atomically into a temp file and renames it into place,
 /// recovering cleanly even when an existing cache file is corrupted or truncated.
-pub fn rebuild_index(info: ToolchainInfo) -> IndexStats needs { std.sys.Fs } fails { StoreError } {
+pub fn rebuild_index(info: ToolchainInfo) -> IndexStats needs { std.sys.Fs, std.sys.Process } fails { StoreError } {
     ensure_cache_dir(info.cache_dir)?
     let std_path = std.path.join(info.skill_dir, "std.sig")
     let pkg_path = std.path.join(info.skill_dir, "pkg.sig")
@@ -186,11 +211,13 @@ pub fn rebuild_index(info: ToolchainInfo) -> IndexStats needs { std.sys.Fs } fai
         []
     }
     let example_recs = load_example_entries(info.skill_dir)
+    let guide_recs = load_guide_entries(info)
 
     let std_count = std_recs.len()
     let pkg_count = pkg_recs.len()
     let diag_count = diag_recs.len()
     let example_count = example_recs.len()
+    let guide_count = guide_recs.len()
 
     let tmp_path = "${info.index_db_path}.tmp"
     if std.sys.Fs.exists(tmp_path) ?? false {
@@ -206,7 +233,7 @@ pub fn rebuild_index(info: ToolchainInfo) -> IndexStats needs { std.sys.Fs } fai
 
         try {
             db.transaction { mut tx =>
-                let _ = try { tx.exec("DELETE FROM symbols; DELETE FROM diagnostics; DELETE FROM examples; DELETE FROM meta;")? } catch {
+                let _ = try { tx.exec("DELETE FROM symbols; DELETE FROM diagnostics; DELETE FROM examples; DELETE FROM guide_sections; DELETE FROM meta;")? } catch {
                     e => fail map_db_err("clear", e),
                 }
                 for rec in std_recs {
@@ -286,6 +313,20 @@ pub fn rebuild_index(info: ToolchainInfo) -> IndexStats needs { std.sys.Fs } fai
                         e => fail map_db_err("insert_example", e),
                     }
                 }
+                for gs in guide_recs {
+                    let _ = try {
+                        tx.exec_params(
+                            "INSERT INTO guide_sections (topic, heading, content) VALUES (?, ?, ?)",
+                            [
+                                bsqlite.OwnedVal.text(gs.topic),
+                                bsqlite.OwnedVal.text(gs.heading),
+                                bsqlite.OwnedVal.text(gs.content),
+                            ],
+                        )?
+                    } catch {
+                        e => fail map_db_err("insert_guide", e),
+                    }
+                }
                 let _ = try {
                     tx.exec_params(
                         "INSERT INTO meta (key, value) VALUES (?, ?)",
@@ -326,6 +367,14 @@ pub fn rebuild_index(info: ToolchainInfo) -> IndexStats needs { std.sys.Fs } fai
                 } catch {
                     e => fail map_db_err("insert_meta", e),
                 }
+                let _ = try {
+                    tx.exec_params(
+                        "INSERT INTO meta (key, value) VALUES (?, ?)",
+                        [bsqlite.OwnedVal.text("guide_count"), bsqlite.OwnedVal.text("$guide_count")],
+                    )?
+                } catch {
+                    e => fail map_db_err("insert_meta", e),
+                }
             }?
         } catch {
             StoreError { message } => fail StoreError { message },
@@ -350,12 +399,13 @@ pub fn rebuild_index(info: ToolchainInfo) -> IndexStats needs { std.sys.Fs } fai
         pkg_count,
         diag_count,
         example_count,
+        guide_count,
         rebuilt: true,
     }
 }
 
 /// Opens the index, rebuilding automatically when absent or stale for the installed compiler.
-pub fn ensure_index(info: ToolchainInfo) -> IndexStats needs { std.sys.Fs } fails { StoreError } {
+pub fn ensure_index(info: ToolchainInfo) -> IndexStats needs { std.sys.Fs, std.sys.Process } fails { StoreError } {
     match load_existing_stats(info) {
         .Some(stats) => stats,
         .None => rebuild_index(info)?,
@@ -631,6 +681,81 @@ pub fn search_examples_db(mut db: bsqlite.Database, query: str, limit: u64) -> V
         }
     }
     let out: Vec<ExampleHit> = []
+    let take = std.num.min(max_rows, hits.len())
+    for i in 0..take {
+        out.push(hits[i].clone())
+    }
+    out
+}
+
+/// Reconstructs one indexed `blood guide <topic>` document directly from SQLite (zero subprocesses).
+pub fn load_guide_topic_from_db(mut db: bsqlite.Database, topic: str) -> Option<str> needs { std.sys.Fs } {
+    let t_lc = ascii_lower(trim_ascii(topic))
+    if t_lc.is_empty() {
+        return .None
+    }
+    let res: Result<bsqlite.RowSet, bsqlite.Error> = try db.query_params(
+        "SELECT content FROM guide_sections WHERE topic = ? ORDER BY id",
+        [bsqlite.OwnedVal.text(t_lc)],
+    )
+    let rs = match res {
+        .Ok(r) => r,
+        .Err(_) => return .None,
+    }
+    if rs.is_empty() {
+        return .None
+    }
+    let out = std.bytes.Bytes.new()
+    for r in 0..rs.len() {
+        if r > 0 {
+            out.push_str("\n\n")
+        }
+        out.push_str(cell_str(rs, r, 0))
+    }
+    .Some((try out.to_str()).unwrap_or(""))
+}
+
+/// Searches all indexed `blood guide` sections across all 16 topics using tokenized ranking.
+pub fn search_guide_sections_db(
+    mut db: bsqlite.Database,
+    query: str,
+    limit: u64,
+) -> Vec<GuideHit> needs { std.sys.Fs } fails { StoreError } {
+    let tokens = tokenize_query(query)
+    if tokens.is_empty() {
+        return []
+    }
+    let max_rows = std.num.clamp(limit, 1u64, 10u64)
+    let rs = try { db.query("SELECT topic, heading, content FROM guide_sections ORDER BY id")? } catch {
+        e => fail map_db_err("search_guide_sections", e),
+    }
+    let tok_view = tokens.view_of()
+    let hits: Vec<GuideHit> = []
+    for r in 0..rs.len() {
+        let sec = GuideSection {
+            topic: cell_str(rs, r, 0),
+            heading: cell_str(rs, r, 1),
+            content: cell_str(rs, r, 2),
+        }
+        let sc = score_guide_section(sec, tok_view)
+        if sc > 0 {
+            hits.push(GuideHit { topic: sec.topic, heading: sec.heading, score: sc, content: sec.content })
+        }
+    }
+    hits.sort_by { a, b =>
+        if a.score > b.score {
+            .Less
+        } else if a.score < b.score {
+            .Greater
+        } else if a.content.len() < b.content.len() {
+            .Less
+        } else if a.content.len() > b.content.len() {
+            .Greater
+        } else {
+            a.topic.cmp(b.topic)
+        }
+    }
+    let out: Vec<GuideHit> = []
     let take = std.num.min(max_rows, hits.len())
     for i in 0..take {
         out.push(hits[i].clone())

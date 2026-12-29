@@ -187,6 +187,7 @@ pub struct DoctorReport {
     pub pkg_count: u64,
     pub diag_count: u64,
     pub example_count: u64,
+    pub guide_count: u64,
     pub blood_cc_set: bool,
     pub clang_path: str,
     pub native_ready: bool,
@@ -218,7 +219,7 @@ pub fn run_doctor(info: ToolchainInfo, stats: IndexStats) -> DoctorReport needs 
     }
     DoctorReport {
         ok: index_healthy,
-        blood_mcp_version: "0.8.0",
+        blood_mcp_version: "0.9.0",
         blood_version: info.version_line.clone(),
         blood_bin: info.blood_bin.clone(),
         root_dir: info.root_dir.clone(),
@@ -229,6 +230,7 @@ pub fn run_doctor(info: ToolchainInfo, stats: IndexStats) -> DoctorReport needs 
         pkg_count: stats.pkg_count,
         diag_count: stats.diag_count,
         example_count: stats.example_count,
+        guide_count: stats.guide_count,
         blood_cc_set,
         clang_path,
         native_ready,

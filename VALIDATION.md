@@ -193,3 +193,31 @@ Raw files: [case-studies/validation_v05_product.json](case-studies/validation_v0
 | `semver_lite` | **`v0.8.0`** | `0` | 73.29 s | **7.21 s (−55.3%)** | 20 | 519,428 | **26,565 (−42.4%)** | **15.72 MB** | **8/8** | **0/0/0** | **none** |
 
 *Caveat:* `n = 1` per run introduces LLM variance (e.g. `semver_lite` `v0.8.0` called `blood_guide` 8 times and used 20 steps, raising total cached tokens vs `v0.5.0` even as input tokens hit a new low of `26,565` and CPU dropped to `7.21 s`). Both `v0.8.0` binaries executed cleanly and produced exact expected output. Raw data: [case-studies/validation_v08_tasks.json](case-studies/validation_v08_tasks.json).
+
+---
+
+## 10. `v0.9.0` Indexed `blood_guide` Search (Zero-Subprocess Docs) & Benchmark (`validation_v09_tasks.json`)
+
+Addressing the #1 remaining trace bottleneck (`blood_guide` called 8–10× per task in `v0.8.0`), `v0.9.0` indexes all **16** built-in Blood guide topics (**100** `## ` sections + `overview`/`std` cards) into `bsqlite` (`guide_sections` table + `guide_count` meta key for automatic migration), adds cross-topic `blood_guide({ query, limit, max_chars, format })`, and serves normal `blood_guide({ topic, section })` reads straight from SQLite with zero subprocess spawns (falling back to `blood guide` for `list`, `format: "json"`, or unknown topics).
+
+### Product Validation (`blood 0.0.25`)
+
+- `blood check`: `ok: check` · `blood test`: **25 / 25 passed** · `blood lint`: **`ok: 0 lint findings`**
+- `validate_product.py`: **PASS (`66` assertions, `native_verify: passed`, `guide_count: 100`)**
+  - `cold_reindex_ms`: **`424.3 ms`** · `warm_info_ms`: **`2.9 ms`**
+  - `compact_verify_bytes`: **`1,430 B`** · `compact_search_bytes`: **`455 B`**
+  - `50q p50 / p95 / max`: **`16.49 / 18.98 / 21.50 ms`**
+  - Steady-state 50-query session peak RSS: **`15.68 MB`**
+
+### Isolated `/tmp` LLM Progression (`opencode run --standalone`, `opencode-go/deepseek-v4.1-flash`, `n = 1` per task)
+
+| Task | Version | Exit | Wall Time | CPU (u+s) | Procs | Shell | `blood_guide` | Total Tokens | `blood-mcp` RSS | Tests | Lint (E/W/A) | `blood-lint.json` |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| `json_ledger` | `v0.4.0` | `0` | 150.71 s | 43.42 s | — | 5 | — | 1,086,102 | 15.70 MB | 6/6 | 0/0/2 | none |
+| `json_ledger` | `v0.8.0` | `0` | **104.07 s** | 13.90 s | 22 | 5 | 10 | **643,838** | 15.70 MB | 5/5 | 0/0/2 | none |
+| `json_ledger` | **`v0.9.0`** | `0` | 112.33 s | **10.38 s (−76.1%)** | **14** | 14 | **6 (−40%)** | 1,063,151 | 26.56 MB* | 5/5 | **0/0/0** | yes |
+| `semver_lite` | `v0.4.0` | `0` | **57.56 s** | 16.13 s | — | 1 | — | 504,470 | 15.69 MB | 7/7 | 0/0/0 | none |
+| `semver_lite` | `v0.8.0` | `0` | 73.29 s | 7.21 s | 18 | 6 | 8 | 519,428 | 15.72 MB | 8/8 | 0/0/0 | none |
+| `semver_lite` | **`v0.9.0`** | `0` | 70.51 s | **5.82 s (−63.9%)** | **11** | **1** | n/a** | **496,340** | **16.05 MB** | 7/7 | **0/0/0** | **none** |
+
+*Honest notes:* `*` First `v0.9.0` run triggered a one-time automatic cache rebuild (`v0.8.0` → `v0.9.0` `guide_count` migration), peaking `blood-mcp` at `26.56 MB`; steady-state remained `15.68–16.05 MB`. `**` In `semver_lite` `v0.9.0`, the trace counter reported `0` because the model destructured/aliased `tools.blood` inside JS `execute` (`execute: 12`, `shell: 1`, `blood-mcp` active at `16.05 MB`). `n = 1` variance caused `json_ledger` `v0.9.0` to run 14 shell calls and create `blood-lint.json` despite cutting CPU to `10.38 s`, processes to `14`, and `blood_guide` calls from `10 → 6`. Raw data: [case-studies/validation_v09_tasks.json](case-studies/validation_v09_tasks.json).

@@ -155,7 +155,7 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
         cold_stats = json.loads(r_cold.stdout)
         assert cold_stats["rebuilt"] is True
         assert cold_stats["std_count"] > 5000 and cold_stats["pkg_count"] > 10000
-        assert cold_stats["diag_count"] > 50 and cold_stats["example_count"] >= 10
+        assert cold_stats["diag_count"] > 50 and cold_stats["example_count"] >= 10 and cold_stats["guide_count"] >= 16
         report["timings"]["cold_reindex_ms"] = cold_ms
         report["checks"]["cold_index"] = cold_stats
 
@@ -187,6 +187,7 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
         assert doc_rep["ok"] is True and doc_rep["index_healthy"] is True
         assert doc_rep["std_count"] == cold_stats["std_count"]
         assert doc_rep["pkg_count"] == cold_stats["pkg_count"]
+        assert doc_rep["guide_count"] == cold_stats["guide_count"]
         report["checks"]["doctor"] = {
             "native_ready": doc_rep["native_ready"],
             "blood_cc_set": doc_rep["blood_cc_set"],
@@ -261,6 +262,9 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
             call_tool(58, "blood_search_symbols", {"query": "json encode", "limit": 5, "format": "json"}),
             call_tool(59, "blood_search_symbols", {"query": "map new", "limit": 5, "format": "json"}),
             call_tool(60, "blood_search_symbols", {"query": "sqlite open", "limit": 5, "format": "json"}),
+            # v0.9 indexed cross-topic blood_guide search
+            call_tool(61, "blood_guide", {"query": "MemFs TempDir", "limit": 2}),
+            call_tool(62, "blood_guide", {"query": "MemFs TempDir", "limit": 2, "format": "json"}),
         ]
         # Only test native engine when Clang is available
         if os.environ.get("BLOOD_CC") or shutil.which("clang"):
@@ -353,6 +357,10 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
         so_hits = by_id[60]["result"]["structuredContent"]["matches"]
         so_names = [h["name"] for h in so_hits]
         assert so_names and so_names[0] == "sql.sqlite.Open" and "bsqlite.Database.open" in so_names, so_hits
+        gq_txt = by_id[61]["result"]["content"][0]["text"]
+        assert "topic:" in gq_txt and "MemFs" in gq_txt, gq_txt
+        gq_json = by_id[62]["result"]["structuredContent"]
+        assert gq_json["count"] >= 1 and gq_json["hits"][0]["topic"], gq_json
 
         if 53 in by_id:
             nat_ver = by_id[53]["result"]["structuredContent"]
@@ -361,7 +369,7 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
         else:
             report["checks"]["native_verify"] = "skipped_no_clang"
 
-        report["checks"]["protocol_security_regression"] = "passed_63_assertions"
+        report["checks"]["protocol_security_regression"] = "passed_66_assertions"
 
         # 4. Corrupted cache recovery
         corrupt_dir = td / "corrupt_cache"

@@ -2,6 +2,15 @@
 
 All notable changes to `blood-mcp` are documented here.
 
+## [0.9.0] - 2026-12-29
+
+### Added
+- **Indexed `blood guide` search (`guide_sections` table in `bsqlite`):** indexes all **16** built-in Blood guide topics (**100** `## ` sections + whole-topic cards for `overview`/`std`) once per compiler version (`guide_count` meta key triggers automatic cache rebuild from `v0.8.0`).
+- **Cross-topic `blood_guide({ query, limit, max_chars, format })`:** tokenized ranked search across all 100 sections in ONE SQLite call (zero subprocesses; compact Markdown default capped at `3,500` bytes). Normal topic/section reads also serve straight from SQLite with CLI fallback.
+- `guide_count` added to `IndexStats` and `DoctorReport`; `known_guide_topics()` is now the single source of truth shared by indexing and `is_known_guide_topic`.
+- 2 new Blood unit tests (**25/25 passed**, **0 lint findings**) and 3 new checks in `scripts/validate_product.py` (**66 assertions**).
+- `case-studies/validation_v09_tasks.json`: isolated `/tmp` `deepseek-v4.1-flash` benchmark (`json_ledger`: **`blood_guide` calls `10 → 6`, CPU `10.38 s` [−76.1% vs `v0.4.0`]**; `semver_lite`: **CPU `5.82 s` [−63.9% vs `v0.4.0`], `1` shell call, `11` procs**).
+
 ## [0.8.0] - 2026-12-29
 
 ### Changed

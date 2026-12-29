@@ -1,0 +1,170 @@
+{
+  "environment": {
+    "timestamp_utc": "2026-12-29T22:08:31Z",
+    "os": "Linux-7.3.9-76070309-generic-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu_count_logical": 16,
+    "ram_total_gb": 31.05,
+    "ram_available_gb_start": 13.62,
+    "blood_version": "blood 0.0.25 (store vintage #e480e909)",
+    "blood_mcp_version": "0.9.0",
+    "opencode_version": "opencode v2.5.1",
+    "clang_version": "Android (12285214, +pgo, +bolt, +lto, +mlgo, based on r522817b) clang version 18.0.2 (https://android.googlesource.com/toolchain/llvm-project d8003a456d14a3deb8054cdaa529ffbf02d9b262)",
+    "model": "opencode-go/deepseek-v4.1-flash",
+    "cache_db_bytes": 9891840,
+    "isolation": "/tmp/blood-mcp-v04-suite"
+  },
+  "tasks": {
+    "json_ledger": {
+      "task": "json_ledger",
+      "exit_code": 0,
+      "agent_stopped_cleanly": true,
+      "timed_out": false,
+      "elapsed_s": 112.332,
+      "cpu_user_s": 7.43,
+      "cpu_sys_s": 2.95,
+      "cpu_total_s": 10.38,
+      "processes_observed": 14,
+      "peak_tree_rss_mb": 893.08,
+      "peak_rss_by_role_mb": {
+        "opencode": 419.88,
+        "blood-mcp": 26.56,
+        "blood": 458.82,
+        "clang": 0.0,
+        "other": 21.4
+      },
+      "steps": 25,
+      "tokens": {
+        "input": 62579,
+        "output": 5319,
+        "reasoning": 8501,
+        "cache_read": 986752,
+        "cache_write": 0
+      },
+      "total_tokens": 1063151,
+      "tool_counts": {
+        "read": 2,
+        "execute": 14,
+        "shell": 14,
+        "write": 5,
+        "edit": 3
+      },
+      "mcp_blood_calls": {
+        "blood_guide": 6,
+        "blood_search_symbols": 6,
+        "blood_examples": 7,
+        "blood_diagnostics_ref": 2,
+        "blood_get_symbol": 1,
+        "blood_verify": 4
+      },
+      "verification": {
+        "check": {
+          "ok": true,
+          "exit_code": 0,
+          "elapsed_s": 0.006
+        },
+        "test": {
+          "ok": true,
+          "exit_code": 0,
+          "elapsed_s": 0.257,
+          "picked": 5,
+          "passed": 5,
+          "failed": 0,
+          "refused": 0,
+          "cached": 2
+        },
+        "lint": {
+          "ok": true,
+          "exit_code": 0,
+          "elapsed_s": 0.005,
+          "count": 0,
+          "errors": 0,
+          "warnings": 0,
+          "advice": 0
+        },
+        "build": {
+          "ok": true,
+          "exit_code": 0,
+          "elapsed_s": 0.004
+        },
+        "binary_bytes": 151512,
+        "binary_run_ok": true,
+        "binary_stdout": "{\"count\":3,\"total_cents\":5750,\"positive_cents\":6200,\"negative_cents\":-450}",
+        "has_blood_lint_json": true,
+        "total_blood_lines": 191
+      }
+    },
+    "semver_lite": {
+      "task": "semver_lite",
+      "exit_code": 0,
+      "agent_stopped_cleanly": true,
+      "timed_out": false,
+      "elapsed_s": 70.508,
+      "cpu_user_s": 4.34,
+      "cpu_sys_s": 1.48,
+      "cpu_total_s": 5.82,
+      "processes_observed": 11,
+      "peak_tree_rss_mb": 684.08,
+      "peak_rss_by_role_mb": {
+        "opencode": 463.08,
+        "blood-mcp": 16.05,
+        "blood": 251.4,
+        "clang": 48.07,
+        "other": 10.04
+      },
+      "steps": 16,
+      "tokens": {
+        "input": 33535,
+        "output": 3416,
+        "reasoning": 8317,
+        "cache_read": 451072,
+        "cache_write": 0
+      },
+      "total_tokens": 496340,
+      "tool_counts": {
+        "read": 1,
+        "execute": 12,
+        "write": 4,
+        "edit": 1,
+        "shell": 1
+      },
+      "mcp_blood_calls": {},
+      "verification": {
+        "check": {
+          "ok": true,
+          "exit_code": 0,
+          "elapsed_s": 0.006
+        },
+        "test": {
+          "ok": true,
+          "exit_code": 0,
+          "elapsed_s": 0.005,
+          "picked": 7,
+          "passed": 7,
+          "failed": 0,
+          "refused": 0,
+          "cached": 7
+        },
+        "lint": {
+          "ok": true,
+          "exit_code": 0,
+          "elapsed_s": 0.005,
+          "count": 0,
+          "errors": 0,
+          "warnings": 0,
+          "advice": 0
+        },
+        "build": {
+          "ok": true,
+          "exit_code": 0,
+          "elapsed_s": 0.005
+        },
+        "binary_bytes": 161264,
+        "binary_run_ok": true,
+        "binary_stdout": "required=SemVer { major: 1, minor: 4, patch: 2 } candidate=SemVer { major: 1, minor: 5, patch: 0 } compatible=true",
+        "has_blood_lint_json": false,
+        "total_blood_lines": 178
+      }
+    }
+  }
+}

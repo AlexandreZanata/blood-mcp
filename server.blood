@@ -2,7 +2,7 @@
 /// read-only `bsqlite.Database` handle (hot-swapped cleanly on `blood_reindex`).
 namespace blood_mcp
 
-priv fn reindex_reply(info: ToolchainInfo) -> (mcp.Tool.Result, Option<IndexStats>) needs { std.sys.Fs } {
+priv fn reindex_reply(info: ToolchainInfo) -> (mcp.Tool.Result, Option<IndexStats>) needs { std.sys.Fs, std.sys.Process } {
     match try rebuild_index(info) {
         .Ok(fresh) => (structured_or_err(fresh.clone()), .Some(fresh)),
         .Err(e) => (mcp.Tool.Result.error("reindex failed: ${e.message}"), .None),
@@ -14,10 +14,10 @@ pub fn serve_stdio(info: ToolchainInfo, initial_stats: IndexStats)
     fails { mcp.Error, mcp.stdio.Error, StoreError }
 {
     let catalog = build_catalog()?
-    let instructions = "Exact local index and CLI bridge for ${info.version_line}. Prefer blood_search_symbols (compact default), blood_get_symbol, blood_examples (searches file contents), blood_guide (pass topic explicitly; optional section filters a ## heading), and blood_diagnostics_ref over guessing pre-alpha Blood APIs. Use blood_check (auto-attaches errors.md fix hints) or blood_verify (compact check + test + lint in one call) instead of raw shell."
+    let instructions = "Exact local index and CLI bridge for ${info.version_line}. Prefer blood_search_symbols (multi-token, exact-segment ranked, compact default), blood_guide({ query: \"...\" }) to search all 16 guide topics in one call (or pass topic explicitly), blood_examples (searches file contents), and blood_diagnostics_ref over guessing pre-alpha Blood APIs. Use blood_check (auto-attaches errors.md fix hints) or blood_verify (lean check + test + structured lint in one call) instead of raw shell."
     let cfg = mcp.Session.Config {
         instructions: .Some(instructions),
-        ..mcp.Session.Config.new("blood-mcp", "0.8.0"),
+        ..mcp.Session.Config.new("blood-mcp", "0.9.0"),
     }
     let session = mcp.Session.new(move cfg, move catalog)?
     let runner = mcp.stdio.Runner.new()

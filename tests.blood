@@ -458,3 +458,59 @@ test "multi-token ranking prefers exact segments and exact leaf over prefix nois
         )
     }
 }
+
+test "split_guide_sections, score_guide_section, and format_guide_hits_compact work cleanly" {
+    let md_plain = "Compact overview card without headings.\nLine 2."
+    let plain_secs = split_guide_sections("overview", md_plain)
+    assert plain_secs.len() == 1
+    assert plain_secs[0].topic == "overview"
+    assert plain_secs[0].heading == "overview"
+
+    let md_h2 = "# Testing\nIntro line\n\n## MemFs and TempDir\nUse MemFs for tests.\n\n## Flags\nPass -k.\n"
+    let secs = split_guide_sections("testing", md_h2)
+    assert secs.len() == 3
+    assert secs[0].heading == "intro"
+    assert secs[1].heading == "MemFs and TempDir"
+
+    let toks = tokenize_query("testing MemFs")
+    let s1 = score_guide_section(secs[1], toks.view_of())
+    let s2 = score_guide_section(secs[2], toks.view_of())
+    assert s1 > s2
+    assert s2 > 0
+
+    let hits: Vec<GuideHit> = [GuideHit { topic: secs[1].topic.clone(), heading: secs[1].heading.clone(), score: s1, content: secs[1].content.clone() }]
+    let compact = format_guide_hits_compact(hits.view_of(), 500)
+    assert compact.contains("topic: testing | section: MemFs and TempDir")
+    assert compact.contains("Use MemFs")
+}
+
+test "guide_sections table indexes all compiler topics and serves instant query search" {
+    provide { std.sys.Host } {
+        let td = std.r#test.TempDir.with_prefix("blood_mcp_guide_")?
+        defer std.r#test.TempDir.close(move td)?
+        let root = td.path()
+        let skill_dir = std.path.join(std.path.join(root, "share"), "skill")
+        let cache_dir = std.path.join(root, "cache")
+        std.sys.Fs.make_dir_all(skill_dir)?
+        std.sys.write_text(std.path.join(skill_dir, "std.sig"), "# std\n")?
+        let info = ToolchainInfo {
+            version_line: "blood 0.0.25 (guide)",
+            version_key: "blood_0.0.25_guide",
+            blood_bin: "blood",
+            root_dir: root.clone(),
+            skill_dir,
+            migrations_dir: std.path.join(std.path.join(root, "share"), "migrations"),
+            cache_dir: cache_dir.clone(),
+            index_db_path: std.path.join(cache_dir, "index.db"),
+        }
+        let stats = rebuild_index(info)?
+        assert stats.guide_count >= 16
+        let db = open_index_db(info.index_db_path)?
+        defer db.close()
+        let hits = search_guide_sections_db(mut db, "MemFs TempDir", 3)?
+        assert !hits.is_empty()
+        let topic_md = load_guide_topic_from_db(mut db, "testing") ?? ""
+        assert !topic_md.is_empty()
+        assert topic_md.contains("TempDir")
+    }
+}

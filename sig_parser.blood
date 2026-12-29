@@ -643,24 +643,136 @@ pub fn truncate_utf8_safe(text: str, max_bytes: u64, suffix: str) -> str {
     out
 }
 
+/// Lists all built-in `blood guide` topic identifiers (single source of truth).
+pub fn known_guide_topics() -> Vec<str> {
+    [
+        "overview", "std", "language", "ownership", "effects", "bytes",
+        "packages", "concurrency", "testing", "ui", "perf", "ffi",
+        "style", "naming", "traps", "upgrading",
+    ]
+}
+
 /// Returns `true` when `name` matches one of Blood's built-in `blood guide` topic identifiers.
 pub fn is_known_guide_topic(name: str) -> bool {
-    name == "overview"
-        || name == "std"
-        || name == "language"
-        || name == "ownership"
-        || name == "effects"
-        || name == "bytes"
-        || name == "packages"
-        || name == "concurrency"
-        || name == "testing"
-        || name == "ui"
-        || name == "perf"
-        || name == "ffi"
-        || name == "style"
-        || name == "naming"
-        || name == "traps"
-        || name == "upgrading"
+    for t in known_guide_topics() {
+        if t == name {
+            return true
+        }
+    }
+    false
+}
+
+@derive(std.Eq, std.Show, std.Json)
+pub struct GuideSection {
+    pub topic: str,
+    pub heading: str,
+    pub content: str,
+}
+
+@derive(std.Eq, std.Show, std.Json)
+pub struct GuideHit {
+    pub topic: str,
+    pub heading: str,
+    pub score: u64,
+    pub content: str,
+}
+
+/// Splits a `blood guide <topic>` Markdown document into indexable `## ` sections.
+/// Topics without `## ` headings (e.g. `overview`, `std`) are stored as a single section.
+pub fn split_guide_sections(topic: str, markdown: str) -> Vec<GuideSection> {
+    let out: Vec<GuideSection> = []
+    let t = ascii_lower(trim_ascii(topic))
+    let trimmed = trim_ascii(markdown)
+    if trimmed.is_empty() {
+        return out
+    }
+    let cur_heading = ""
+    let buf = std.bytes.Bytes.new()
+    let saw_h2 = false
+    for line in markdown.lines() {
+        if line.starts_with("## ") {
+            let chunk = trim_ascii((try buf.to_str()).unwrap_or(""))
+            if !chunk.is_empty() {
+                let h = if cur_heading.is_empty() { "intro" } else { cur_heading.clone() }
+                out.push(GuideSection { topic: t.clone(), heading: h, content: chunk })
+            }
+            buf = std.bytes.Bytes.new()
+            cur_heading = trim_ascii(line[3..line.len()].clone())
+            saw_h2 = true
+        }
+        buf.push_str(line)
+        buf.push_byte(10u8)
+    }
+    let tail = trim_ascii((try buf.to_str()).unwrap_or(""))
+    if !tail.is_empty() {
+        let h = if !saw_h2 {
+            t.clone()
+        } else if cur_heading.is_empty() {
+            "intro"
+        } else {
+            cur_heading
+        }
+        out.push(GuideSection { topic: t, heading: h, content: tail })
+    }
+    out
+}
+
+/// Scores one indexed guide section against tokenized query terms.
+pub fn score_guide_section(sec: GuideSection, tokens: [str]) -> u64 {
+    if tokens.len() == 0 {
+        return 0
+    }
+    let topic_lc = ascii_lower(sec.topic)
+    let heading_lc = ascii_lower(sec.heading)
+    let body_lc = ascii_lower(sec.content)
+    let score = 0u64
+    let matched_tokens = 0u64
+    for tok in tokens {
+        let hit = false
+        if heading_lc.contains(tok) {
+            score = score + 3
+            hit = true
+        }
+        if topic_lc.contains(tok) {
+            score = score + 2
+            hit = true
+        }
+        if body_lc.contains(tok) {
+            score = score + 1
+            hit = true
+        }
+        if hit {
+            matched_tokens = matched_tokens + 1
+        }
+    }
+    if matched_tokens == 0 {
+        return 0
+    }
+    if matched_tokens == tokens.len() {
+        score = score + 4
+    }
+    score
+}
+
+/// Formats ranked guide section hits as compact Markdown capped safely at `max_chars` bytes.
+pub fn format_guide_hits_compact(hits: [GuideHit], max_chars: u64) -> str {
+    if hits.len() == 0 {
+        return "No matching guide sections. Try `blood_guide({ topic: \"list\" })`."
+    }
+    let out = std.bytes.Bytes.new()
+    for i in 0..hits.len() {
+        if i > 0 {
+            out.push_str("\n\n---\n\n")
+        }
+        out.push_str("<!-- topic: ${hits[i].topic} | section: ${hits[i].heading} -->\n")
+        out.push_str(hits[i].content)
+    }
+    let body = (try out.to_str()).unwrap_or("")
+    if max_chars > 0 {
+        truncate_utf8_safe(body, max_chars, "\n... [truncated; pass `topic` + `section` or higher `max_chars`]")
+    } else {
+        body
+    }
 }
 
 /// Resolves `(topic, section)` for `blood_guide`. If `topic` is empty or `"list"` and `section`
