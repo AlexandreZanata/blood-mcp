@@ -9,3 +9,5 @@
 /blood_mcp
 /blood-mcp
 *.db
+__pycache__/
+*.pyc
