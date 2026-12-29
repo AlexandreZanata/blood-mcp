@@ -64,6 +64,7 @@ pub struct DiagRefPayload {
 pub struct CheckArgs {
     pub project_dir: str,
     pub targets: Vec<str> = [],
+    pub include_raw: bool = false,
 }
 
 @derive(std.Eq, std.Show, std.Json)
@@ -119,8 +120,8 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
 
         mcp.Tool.new(
             "blood_search_symbols",
-            "Search the local SQLite index of the installed Blood stdlib (std.sig) and first-party packages (pkg.sig), with optional filtering by scope, kind, package, `needs` effects, and `fails` errors.",
-            schema_or_empty(r#"{"type":"object","properties":{"query":{"type":"string","description":"Symbol name, leaf name, or signature substring"},"scope":{"type":"string","enum":["all","std","pkg"],"default":"all"},"kind":{"type":"string","enum":["all","fn","struct","enum","trait","service","const","type","layer","bundle"],"default":"all"},"pkg":{"type":"string","description":"First-party package or root namespace (e.g. std, bsqlite, http, mcp)"},"needs":{"type":"string","description":"Filter by required effect/service substring (e.g. Fs, Net, Stdio, Process)"},"fails":{"type":"string","description":"Filter by failure type substring (e.g. IoError, Malformed, NotFound)"},"limit":{"type":"integer","minimum":1,"maximum":100,"default":25}},"additionalProperties":false}"#),
+            "Search the local SQLite index of the installed Blood stdlib (std.sig) and first-party packages (pkg.sig), with global SQL ranking and filtering by scope, kind, package, `needs` effects, and `fails` errors. Defaults to compact 1-line-per-signature text; pass `format=\"json\"` for full structured records.",
+            schema_or_empty(r#"{"type":"object","properties":{"query":{"type":"string","description":"Symbol name, leaf name, or signature substring"},"scope":{"type":"string","enum":["all","std","pkg"],"default":"all"},"kind":{"type":"string","enum":["all","fn","struct","enum","trait","service","const","type","layer","bundle"],"default":"all"},"pkg":{"type":"string","description":"First-party package or root namespace (e.g. std, bsqlite, http, mcp)"},"needs":{"type":"string","description":"Filter by required effect/service substring (e.g. Fs, Net, Stdio, Process)"},"fails":{"type":"string","description":"Filter by failure type substring (e.g. IoError, Malformed, NotFound)"},"limit":{"type":"integer","minimum":1,"maximum":100,"default":25},"format":{"type":"string","enum":["compact","json"],"default":"compact","description":"Compact one-line-per-signature text (default) or structured JSON records"}},"additionalProperties":false}"#),
         ).with_annotations(ro_annotations("Search Blood Symbols")),
 
         mcp.Tool.new(
@@ -149,8 +150,8 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
 
         mcp.Tool.new(
             "blood_check",
-            "Prefer over shell `blood check`: runs `blood --json check` and automatically attaches matching `Raised when` / `Fix` hints from the installed `errors.md` reference.",
-            schema_or_empty(r#"{"type":"object","properties":{"project_dir":{"type":"string","description":"Absolute or relative path to a Blood project (containing package.blood or workspace.blood)"},"targets":{"type":"array","items":{"type":"string"},"description":"Optional files or symbol targets"}},"required":["project_dir"],"additionalProperties":false}"#),
+            "Prefer over shell `blood check`: runs `blood --json check` and automatically attaches matching `Raised when` / `Fix` hints from the installed `errors.md` reference. Pass `include_raw: true` for the full compiler telemetry JSON.",
+            schema_or_empty(r#"{"type":"object","properties":{"project_dir":{"type":"string","description":"Absolute or relative path to a Blood project (containing package.blood or workspace.blood)"},"targets":{"type":"array","items":{"type":"string"},"description":"Optional files or symbol targets"},"include_raw":{"type":"boolean","default":false,"description":"Include raw compiler JSON (verbose work telemetry)"}},"required":["project_dir"],"additionalProperties":false}"#),
         ).with_annotations(ro_annotations("Run blood check (enriched)")),
 
         mcp.Tool.new(
@@ -167,8 +168,8 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
 
         mcp.Tool.new(
             "blood_test",
-            "Prefer over shell `blood test`: runs `blood --json test` and returns structured counts (listed, picked, executed, cached, passed, failed, skipped, refused), refusals, and raw JSON output.",
-            schema_or_empty(r#"{"type":"object","properties":{"project_dir":{"type":"string","description":"Path to a Blood project (containing package.blood or workspace.blood)"},"targets":{"type":"array","items":{"type":"string"},"description":"Optional test targets or files"},"filter":{"type":"string","description":"Substring filter passed to -k"},"exact":{"type":"boolean","default":false},"tags":{"type":"array","items":{"type":"string"}},"skip_tags":{"type":"array","items":{"type":"string"}},"fail_fast":{"type":"boolean","default":false},"list_only":{"type":"boolean","default":false,"description":"List matching tests without executing (--list)"},"engine":{"type":"string","enum":["auto","vm","native"],"default":"auto","description":"Execution engine (vm works without Clang)"},"seed":{"type":"integer","minimum":0},"replay":{"type":"string","description":"Replay token (bt1_...)"}},"required":["project_dir"],"additionalProperties":false}"#),
+            "Prefer over shell `blood test`: runs `blood --json test` and returns structured counts (listed, picked, executed, cached, passed, failed, skipped, refused) and refusals. Pass `include_raw: true` (or `list_only: true`) for full per-test JSON.",
+            schema_or_empty(r#"{"type":"object","properties":{"project_dir":{"type":"string","description":"Path to a Blood project (containing package.blood or workspace.blood)"},"targets":{"type":"array","items":{"type":"string"},"description":"Optional test targets or files"},"filter":{"type":"string","description":"Substring filter passed to -k"},"exact":{"type":"boolean","default":false},"tags":{"type":"array","items":{"type":"string"}},"skip_tags":{"type":"array","items":{"type":"string"}},"fail_fast":{"type":"boolean","default":false},"list_only":{"type":"boolean","default":false,"description":"List matching tests without executing (--list)"},"engine":{"type":"string","enum":["auto","vm","native"],"default":"auto","description":"Execution engine (vm works without Clang)"},"seed":{"type":"integer","minimum":0},"replay":{"type":"string","description":"Replay token (bt1_...)"},"include_raw":{"type":"boolean","default":false,"description":"Include full raw JSON from blood test"}},"required":["project_dir"],"additionalProperties":false}"#),
         ).with_annotations(mcp.Tool.Annotations {
             title: .Some("Run blood test"),
             read_only_hint: .Some(false),
@@ -179,8 +180,8 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
 
         mcp.Tool.new(
             "blood_verify",
-            "One-call verification instead of 3 shell commands: runs enriched `blood check` (with `errors.md` fix hints), `blood test` (skipped if check fails), and `blood lint`, returning one compact structured verdict.",
-            schema_or_empty(r#"{"type":"object","properties":{"project_dir":{"type":"string","description":"Path to a Blood project"},"targets":{"type":"array","items":{"type":"string"},"description":"Optional files or symbol targets"},"filter":{"type":"string","description":"Optional test -k filter"},"engine":{"type":"string","enum":["auto","vm","native"],"default":"auto","description":"Execution engine for tests (vm works without Clang)"},"dead":{"type":"boolean","default":false,"description":"Include --dead in lint"}},"required":["project_dir"],"additionalProperties":false}"#),
+            "One-call verification instead of 3 shell commands: runs enriched `blood check` (with `errors.md` fix hints), `blood test` (skipped if check fails), and `blood lint`, returning one compact structured verdict. Pass `include_raw: true` for verbose raw JSON.",
+            schema_or_empty(r#"{"type":"object","properties":{"project_dir":{"type":"string","description":"Path to a Blood project"},"targets":{"type":"array","items":{"type":"string"},"description":"Optional files or symbol targets"},"filter":{"type":"string","description":"Optional test -k filter"},"engine":{"type":"string","enum":["auto","vm","native"],"default":"auto","description":"Execution engine for tests (vm works without Clang)"},"dead":{"type":"boolean","default":false,"description":"Include --dead in lint"},"include_raw":{"type":"boolean","default":false,"description":"Include full raw JSON payloads from check/test/lint"}},"required":["project_dir"],"additionalProperties":false}"#),
         ).with_annotations(mcp.Tool.Annotations {
             title: .Some("Verify Blood Project"),
             read_only_hint: .Some(false),
@@ -246,31 +247,34 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
     })?
 }
 
-/// Dispatches a `tools/call` invocation; returns `Some(fresh_stats)` only when the index was rebuilt.
+/// Dispatches a `tools/call` invocation using a persistent read-only `bsqlite.Database` handle.
+/// Returns `Some(fresh_stats)` only when `blood_reindex` atomically rebuilt and hot-swapped the DB.
 pub fn dispatch_tool(
     info: ToolchainInfo,
+    mut db: bsqlite.Database,
     stats: IndexStats,
     call: mcp.Tool.Call,
 ) -> (mcp.Tool.Result, Option<IndexStats>) needs { std.sys.Fs, std.sys.Process } {
     if call.name == "blood_info" {
         return (structured_or_err(ServerInfoPayload { toolchain: info.clone(), index: stats.clone() }), .None)
     }
-    if call.name == "blood_reindex" {
-        return match try rebuild_index(info) {
-            .Ok(fresh) => (structured_or_err(fresh.clone()), .Some(fresh)),
-            .Err(e) => (mcp.Tool.Result.error("reindex failed: ${e.message}"), .None),
-        }
-    }
     if call.name == "blood_search_symbols" {
         let args = try { call.decode<SearchQuery>()? } catch {
             e => return (mcp.Tool.Result.error("invalid arguments: ${e.format()}"), .None),
         }
-        let res = match try search_symbols(info.index_db_path, args) {
-            .Ok(matches) => structured_or_err(SearchResultPayload {
-                count: matches.len(),
-                blood_version: info.version_line.clone(),
-                matches,
-            }),
+        let want_json = ascii_lower(trim_ascii(args.format)) == "json"
+        let res = match try search_symbols_db(mut db, args) {
+            .Ok(matches) => {
+                if want_json {
+                    structured_or_err(SearchResultPayload {
+                        count: matches.len(),
+                        blood_version: info.version_line.clone(),
+                        matches,
+                    })
+                } else {
+                    mcp.Tool.Result.text(format_symbols_compact(matches.view_of()))
+                }
+            }
             .Err(e) => mcp.Tool.Result.error("search failed: ${e.message}"),
         }
         return (res, .None)
@@ -279,7 +283,7 @@ pub fn dispatch_tool(
         let args = try { call.decode<GetSymbolArgs>()? } catch {
             e => return (mcp.Tool.Result.error("invalid arguments: ${e.format()}"), .None),
         }
-        let indexed = get_symbol_exact(info.index_db_path, args.symbol) ?? []
+        let indexed = get_symbol_exact_db(mut db, args.symbol) ?? []
         let project_show = ""
         if !trim_ascii(args.project_dir).is_empty() {
             if (try run_blood_cli(info, args.project_dir, ["--json", "show", "--sig", args.symbol.clone()], 30)) is .Ok(out) {
@@ -338,7 +342,7 @@ pub fn dispatch_tool(
             return (res, .None)
         }
         if !trim_ascii(args.query).is_empty() {
-            let res = match try search_examples(info.index_db_path, args.query, args.limit) {
+            let res = match try search_examples_db(mut db, args.query, args.limit) {
                 .Ok(hits) => {
                     let paths = [h.path.clone() for h in hits]
                     structured_or_err(ExamplesPayload { examples: paths, matches: hits, content: "" })
@@ -347,7 +351,7 @@ pub fn dispatch_tool(
             }
             return (res, .None)
         }
-        let res = match try list_indexed_examples(info.index_db_path) {
+        let res = match try list_indexed_examples_db(mut db) {
             .Ok(all) => structured_or_err(ExamplesPayload { examples: all, matches: [], content: "" }),
             .Err(_) => match try list_examples(info) {
                 .Ok(all) => structured_or_err(ExamplesPayload { examples: all, matches: [], content: "" }),
@@ -360,7 +364,7 @@ pub fn dispatch_tool(
         let args = try { call.decode<DiagRefArgs>()? } catch {
             e => return (mcp.Tool.Result.error("invalid arguments: ${e.format()}"), .None),
         }
-        let res = match try lookup_diagnostics(info.index_db_path, args.code) {
+        let res = match try lookup_diagnostics_db(mut db, args.code) {
             .Ok(rows) => structured_or_err(DiagRefPayload { count: rows.len(), diagnostics: rows }),
             .Err(e) => mcp.Tool.Result.error("diagnostic lookup failed: ${e.message}"),
         }
@@ -370,7 +374,7 @@ pub fn dispatch_tool(
         let args = try { call.decode<CheckArgs>()? } catch {
             e => return (mcp.Tool.Result.error("invalid arguments: ${e.format()}"), .None),
         }
-        let res = match try run_check_enriched(info, args.project_dir, args.targets) {
+        let res = match try run_check_enriched_db(info, mut db, args.project_dir, args.targets, args.include_raw) {
             .Ok(chk) => structured_or_err(chk),
             .Err(e) => mcp.Tool.Result.error(e.message),
         }
@@ -416,7 +420,7 @@ pub fn dispatch_tool(
         let args = try { call.decode<VerifyArgs>()? } catch {
             e => return (mcp.Tool.Result.error("invalid arguments: ${e.format()}"), .None),
         }
-        let res = match try run_verify_all(info, args) {
+        let res = match try run_verify_all_db(info, mut db, args) {
             .Ok(vr) => structured_or_err(vr),
             .Err(e) => mcp.Tool.Result.error(e.message),
         }

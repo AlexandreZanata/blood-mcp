@@ -31,6 +31,7 @@ pub struct SearchQuery {
     pub needs: str = "",
     pub fails: str = "",
     pub limit: u64 = 25,
+    pub format: str = "compact",
 }
 
 /// ASCII-only lowercase preserving all UTF-8 multi-byte sequences verbatim.
@@ -603,6 +604,21 @@ pub fn resolve_guide_target(topic: str, section: str) -> (str, str) {
         return ("list", s)
     }
     (t, s)
+}
+
+/// Formats symbol matches as compact one-line-per-signature text (token-lean default).
+pub fn format_symbols_compact(matches: [SigRecord]) -> str {
+    if matches.len() == 0 {
+        return "No matching symbols."
+    }
+    let out = std.bytes.Bytes.new()
+    for i in 0..matches.len() {
+        if i > 0 {
+            out.push_byte(10u8)
+        }
+        out.push_str(matches[i].signature)
+    }
+    (try out.to_str()).unwrap_or("No matching symbols.")
 }
 
 /// Escapes SQL LIKE wildcards (`\`, `%`, `_`) so user searches match literally when wrapped in `%...%`.

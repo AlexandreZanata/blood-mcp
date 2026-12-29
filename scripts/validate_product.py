@@ -178,8 +178,8 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
             {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
             {"jsonrpc": "2.0", "id": 2, "method": "resources/list"},
             call_tool(3, "blood_info", {}),
-            call_tool(4, "blood_search_symbols", {"query": "read_text", "pkg": "std", "fails": "Malformed", "limit": 5}),
-            call_tool(5, "blood_search_symbols", {"query": "new", "limit": 10}),
+            call_tool(4, "blood_search_symbols", {"query": "read_text", "pkg": "std", "fails": "Malformed", "limit": 5, "format": "json"}),
+            call_tool(5, "blood_search_symbols", {"query": "new", "limit": 10, "format": "json"}),
             call_tool(6, "blood_get_symbol", {"symbol": "bsqlite.Database.open_rw"}),
             call_tool(7, "blood_get_symbol", {"symbol": "add", "project_dir": str(good_proj)}),
             call_tool(8, "blood_diagnostics_ref", {"code": "view_escapes"}),
@@ -224,16 +224,17 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
             call_tool(42, "blood_examples", {"name": "cli/../../etc/passwd"}),
             call_tool(43, "blood_examples", {"name": "a\\b"}),
             # SQL injection, wildcard escaping, huge input, UTF-8
-            call_tool(44, "blood_search_symbols", {"query": "' OR '1'='1"}),
-            call_tool(45, "blood_search_symbols", {"query": "x'); DROP TABLE symbols; --"}),
-            call_tool(46, "blood_search_symbols", {"query": "100%"}),
-            call_tool(47, "blood_search_symbols", {"query": "readXtext"}),
-            call_tool(48, "blood_search_symbols", {"query": "çãõ🚀"}),
-            call_tool(49, "blood_search_symbols", {"query": "a" * 4096}),
+            call_tool(44, "blood_search_symbols", {"query": "' OR '1'='1", "format": "json"}),
+            call_tool(45, "blood_search_symbols", {"query": "x'); DROP TABLE symbols; --", "format": "json"}),
+            call_tool(46, "blood_search_symbols", {"query": "100%", "format": "json"}),
+            call_tool(47, "blood_search_symbols", {"query": "readXtext", "format": "json"}),
+            call_tool(48, "blood_search_symbols", {"query": "çãõ🚀", "format": "json"}),
+            call_tool(49, "blood_search_symbols", {"query": "a" * 4096, "format": "json"}),
             call_tool(50, "blood_diagnostics_ref", {"code": "' OR '1'='1"}),
             call_tool(51, "blood_examples", {"query": "' OR '1'='1 -- % _ çãõ"}),
-            # Integrity check after SQL injection attempts
+            # Integrity check + v0.5 compact defaults + post-reindex hot-swap query
             call_tool(52, "blood_info", {}),
+            call_tool(54, "blood_search_symbols", {"query": "read_text", "pkg": "std", "limit": 5}),
         ]
         # Only test native engine when Clang is available
         if os.environ.get("BLOOD_CC") or shutil.which("clang"):
@@ -276,6 +277,9 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
         assert by_id[23]["result"]["structuredContent"]["listed"] == 1
         assert by_id[24]["result"]["structuredContent"]["passed"] == 1
         assert by_id[25]["result"]["structuredContent"]["ok"] is True
+        compact_verify_bytes = len(json.dumps(by_id[25]["result"]))
+        assert compact_verify_bytes < 3000, f"expected compact blood_verify < 3000B, got {compact_verify_bytes}"
+        report["timings"]["compact_verify_bytes"] = compact_verify_bytes
         bad_ver = by_id[26]["result"]["structuredContent"]
         assert bad_ver["ok"] is False and bad_ver["check"]["ok"] is False and bad_ver["test_result"]["executed"] == 0
         assert by_id[27]["result"]["structuredContent"]["rebuilt"] is True
@@ -301,6 +305,11 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
         post_idx = by_id[52]["result"]["structuredContent"]["index"]
         assert post_idx["std_count"] == cold_stats["std_count"]
         assert post_idx["pkg_count"] == cold_stats["pkg_count"]
+        compact_txt = by_id[54]["result"]["content"][0]["text"]
+        assert "fn std.sys.Fs.read_text" in compact_txt and "structuredContent" not in by_id[54]["result"]
+        compact_search_bytes = len(json.dumps(by_id[54]["result"]))
+        assert compact_search_bytes < 1000, f"expected compact search < 1000B, got {compact_search_bytes}"
+        report["timings"]["compact_search_bytes"] = compact_search_bytes
 
         if 53 in by_id:
             nat_ver = by_id[53]["result"]["structuredContent"]
@@ -309,7 +318,7 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
         else:
             report["checks"]["native_verify"] = "skipped_no_clang"
 
-        report["checks"]["protocol_security_regression"] = "passed_52_assertions"
+        report["checks"]["protocol_security_regression"] = "passed_54_assertions"
 
         # 4. Corrupted cache recovery
         corrupt_dir = td / "corrupt_cache"

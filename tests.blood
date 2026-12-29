@@ -122,10 +122,12 @@ test "bsqlite index rebuild, search, exact lookup, and diagnostics" {
         assert fs_hits.len() == 1
         assert fs_hits[0].name == "bsqlite.Database.open"
 
-        let exact = get_symbol_exact(info.index_db_path, "std.json.decode")?
+        let db = open_index_db(info.index_db_path)?
+        defer db.close()
+        let exact = get_symbol_exact_db(mut db, "std.json.decode")?
         assert exact.len() == 1
 
-        let diags = lookup_diagnostics(info.index_db_path, "service_wiring")?
+        let diags = lookup_diagnostics_db(mut db, "service_wiring")?
         assert diags.len() == 1
         assert diags[0].fix == "add needs"
     }
@@ -244,9 +246,11 @@ test "examples table indexes files and serves ranked content search" {
         }
         let stats = rebuild_index(info)?
         assert stats.example_count == 2
-        let list = list_indexed_examples(info.index_db_path)?
+        let db = open_index_db(info.index_db_path)?
+        defer db.close()
+        let list = list_indexed_examples_db(mut db)?
         assert list.len() == 2
-        let hits = search_examples(info.index_db_path, "json derive Note example", 5)?
+        let hits = search_examples_db(mut db, "json derive Note example", 5)?
         assert hits.len() >= 1
         assert hits[0].path == "json_demo.blood"
     }
@@ -338,4 +342,14 @@ test "search_symbols treats SQL LIKE wildcards literally" {
         let pct = search_symbols(info.index_db_path, SearchQuery { query: "100%", limit: 10 })?
         assert pct.is_empty()
     }
+}
+
+test "format_symbols_compact produces concise one-line output" {
+    let empty: Vec<SigRecord> = []
+    assert format_symbols_compact(empty.view_of()) == "No matching symbols."
+    let r1 = parse_sig_line("std", "fn std.a() -> u64") ?? return
+    let r2 = parse_sig_line("std", "fn std.b() -> str") ?? return
+    let recs: Vec<SigRecord> = [r1, r2]
+    let out = format_symbols_compact(recs.view_of())
+    assert out == "fn std.a() -> u64\nfn std.b() -> str"
 }

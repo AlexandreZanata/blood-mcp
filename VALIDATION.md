@@ -80,4 +80,33 @@ python3 scripts/run_v04_task_suite.py
 Raw machine-readable reports:
 * [case-studies/validation_v04_product.json](case-studies/validation_v04_product.json)
 * [case-studies/validation_v04_tasks.json](case-studies/validation_v04_tasks.json)
-* [v0.2 A/B Baseline](case-studies/deepseek-v4.1-flash-validation/REPORT.md) · [v0.3 Follow-up](case-studies/deepseek-v4.1-flash-validation/REPORT_V03.md)
+* **v0.2 A/B Baseline:** [case-studies/deepseek-v4.1-flash-validation/REPORT.md](case-studies/deepseek-v4.1-flash-validation/REPORT.md) · [v0.3 Follow-up](case-studies/deepseek-v4.1-flash-validation/REPORT_V03.md)
+
+---
+
+## 6. `v0.5.0` Performance & Token-Lean Follow-up (`validation_v05_*.json`)
+
+`v0.5.0` keeps a persistent read-only `bsqlite.Database` handle (atomically hot-swapped via `std.mem.replace` on `blood_reindex`) and switches `blood_search_symbols` / `blood_check` / `blood_test` / `blood_verify` to compact defaults (`format: "compact"`, `include_raw: false`).
+
+### Micro-benchmarks & Payload Sizes (`v0.4.0` → `v0.5.0`)
+
+| Metric | `v0.4.0` | `v0.5.0` | Delta |
+|---|---:|---:|---:|
+| Cold reindex (25,716 symbols + 92 diags + 16 examples) | 1,588.4 ms | **783.2 ms** | **−50.7% (2.0×)** |
+| Warm startup (`blood-mcp info`) | 13.2 ms | **6.6 ms** | **−50.0% (2.0×)** |
+| 50-query latency p50 / p95 / max | 39.19 / 45.65 / 48.22 ms | **19.56 / 25.78 / 28.30 ms** | **−50.1% p50** |
+| `blood_search_symbols` response bytes | 2,898 B | **455 B** | **−84.3%** |
+| `blood_verify` response bytes | 8,358 B | **2,217 B** | **−73.5%** |
+| Peak RSS (50-query session) | 15.56 MB | **15.55 MB** | flat |
+| Blood unit tests / lint findings / E2E assertions | 18/18 · 0 · 52 | **19/19 · 0 · 54** | +3 checks |
+
+### LLM Benchmark (`opencode-go/deepseek-v4.1-flash`, `/tmp`-isolated)
+
+| Task | Version | Wall Time | CPU Total | Steps | Total Tokens | Input Tokens | `blood-mcp` RSS | Tests | Lint (E/W/A) | `blood-lint.json` |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| `json_ledger` | `v0.4.0` | 150.71 s | 43.42 s | 24 | 1,086,102 | 46,237 | 15.70 MB | 6/6 | 0/0/2 | none |
+| `json_ledger` | **`v0.5.0`** | **102.91 s (−31.7%)** | **18.68 s (−57.0%)** | **17** | **766,547 (−29.4%)** | 51,063 | 15.73 MB | 4/4 | 0/0/2 | yes |
+| `semver_lite` | `v0.4.0` | **57.56 s** | 16.13 s | **14** | 504,470 | 46,142 | 15.69 MB | 7/7 | 0/0/0 | none |
+| `semver_lite` | **`v0.5.0`** | 82.75 s | **14.69 s (−8.9%)** | 15 | **466,234 (−7.6%)** | **30,037 (−34.9%)** | **15.64 MB** | **8/8** | **0/0/0** | none |
+
+Raw files: [case-studies/validation_v05_product.json](case-studies/validation_v05_product.json) · [case-studies/validation_v05_tasks.json](case-studies/validation_v05_tasks.json).

@@ -2,6 +2,25 @@
 
 All notable changes to `blood-mcp` are documented here.
 
+## [0.5.0] - 2026-12-29
+
+### Changed
+- **Persistent read-only `bsqlite.Database` handle** inside `serve_stdio` with zero-unsafe atomic hot-swap on `blood_reindex` via `std.mem.replace`. Eliminates per-query reopening of the 9.8 MB SQLite index:
+  - Cold reindex: `1,588.4 ms` → **`783.2 ms`** (**2.0× faster**)
+  - Warm startup: `13.2 ms` → **`6.6 ms`** (**2.0× faster**)
+  - 50-query latency: p50 `39.19 ms` → **`19.56 ms`** (**−50.1%**), p95 `45.65 ms` → **`25.78 ms`** (**−43.5%**)
+- **Token-lean default responses:**
+  - `blood_search_symbols` defaults to `format: "compact"` (one signature per line; **`2,898 B → 455 B` [−84.3%]**; pass `format: "json"` for full records).
+  - `blood_check`, `blood_test`, and `blood_verify` add `include_raw: false` default (`@std.Json(omit_empty: true)` on `raw_json` / `lint_raw_json`; **`blood_verify`: `8,358 B → 2,217 B` [−73.5%]**). Lint JSON is still retained automatically when findings exist.
+- Removed 4 unused path-based wrappers in `store.blood` so `blood lint` remains at **0 errors, 0 warnings, 0 advice**.
+
+### Fixed
+- **GitHub Actions CI (`.github/workflows/ci.yml`):** added `$HOME/.blood/bin` to `$GITHUB_PATH` (where `https://blood-lang.org/install.sh` installs `blood` on Ubuntu runners).
+
+### Added
+- `format_symbols_compact` unit test (total: **19/19** Blood tests) and 2 new assertions in `scripts/validate_product.py` (total: **54 assertions**).
+- `case-studies/validation_v05_product.json` and `case-studies/validation_v05_tasks.json`.
+
 ## [0.4.0] - 2026-12-29
 
 ### Added

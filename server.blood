@@ -1,19 +1,29 @@
-/// MCP stdio server loop backed by Blood's official `mcp` and `mcp.stdio` packages.
+/// MCP stdio server loop backed by Blood's official `mcp`, `mcp.stdio`, and a persistent
+/// read-only `bsqlite.Database` handle (hot-swapped cleanly on `blood_reindex`).
 namespace blood_mcp
+
+priv fn reindex_reply(info: ToolchainInfo) -> (mcp.Tool.Result, Option<IndexStats>) needs { std.sys.Fs } {
+    match try rebuild_index(info) {
+        .Ok(fresh) => (structured_or_err(fresh.clone()), .Some(fresh)),
+        .Err(e) => (mcp.Tool.Result.error("reindex failed: ${e.message}"), .None),
+    }
+}
 
 pub fn serve_stdio(info: ToolchainInfo, initial_stats: IndexStats)
     needs { std.sys.Fs, std.sys.Process, std.sys.Stdio }
-    fails { mcp.Error, mcp.stdio.Error }
+    fails { mcp.Error, mcp.stdio.Error, StoreError }
 {
     let catalog = build_catalog()?
-    let instructions = "Exact local index and CLI bridge for ${info.version_line}. Prefer blood_search_symbols, blood_get_symbol, blood_examples (searches file contents), blood_guide (always pass topic=\"overview|std|language|ownership|effects|bytes|packages|concurrency|testing|ui|perf|ffi|style|naming|traps|upgrading\"; optional section filters a ## heading), and blood_diagnostics_ref over guessing pre-alpha Blood APIs. Use blood_check (auto-attaches errors.md fix hints) or blood_verify (check + test + lint in one call) instead of raw shell."
+    let instructions = "Exact local index and CLI bridge for ${info.version_line}. Prefer blood_search_symbols (compact default), blood_get_symbol, blood_examples (searches file contents), blood_guide (pass topic explicitly; optional section filters a ## heading), and blood_diagnostics_ref over guessing pre-alpha Blood APIs. Use blood_check (auto-attaches errors.md fix hints) or blood_verify (compact check + test + lint in one call) instead of raw shell."
     let cfg = mcp.Session.Config {
         instructions: .Some(instructions),
-        ..mcp.Session.Config.new("blood-mcp", "0.4.0"),
+        ..mcp.Session.Config.new("blood-mcp", "0.5.0"),
     }
     let session = mcp.Session.new(move cfg, move catalog)?
     let runner = mcp.stdio.Runner.new()
     let stats = initial_stats.clone()
+    let db = open_index_db(info.index_db_path)?
+    defer db.close()
 
     loop {
         match runner.next(mut session)? {
@@ -21,11 +31,24 @@ pub fn serve_stdio(info: ToolchainInfo, initial_stats: IndexStats)
                 match ev {
                     .CallTool { call } => {
                         let id = call.id
-                        let (result, next_stats) = dispatch_tool(info, stats, call)
-                        if next_stats is .Some(fresh) {
-                            stats = fresh
+                        if call.name == "blood_reindex" {
+                            let (result, next_stats) = reindex_reply(info)
+                            if next_stats is .Some(fresh) {
+                                let fresh_db = try { open_index_db(info.index_db_path)? } catch {
+                                    e => {
+                                        let _ = session.reply_tool(id, mcp.Tool.Result.error("reopen after reindex failed: ${e.message}"))
+                                        fail e
+                                    }
+                                }
+                                let old_db = std.mem.replace(mut db, move fresh_db)
+                                old_db.close()
+                                stats = fresh
+                            }
+                            let _ = session.reply_tool(id, move result)
+                        } else {
+                            let (result, _) = dispatch_tool(info, mut db, stats, call)
+                            let _ = session.reply_tool(id, move result)
                         }
-                        let _ = session.reply_tool(id, move result)
                     }
                     .ReadResource { request } => {
                         let id = request.id

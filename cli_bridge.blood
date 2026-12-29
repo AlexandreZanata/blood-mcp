@@ -11,7 +11,8 @@ pub struct BridgeError {
 pub struct EnrichedCheck {
     pub ok: bool,
     pub exit_code: u64,
-    pub raw_json: str,
+    @std.Json(omit_empty: true)
+    pub raw_json: str = "",
     pub diagnostics: Vec<str>,
     pub matched_hints: Vec<DiagRef>,
 }
@@ -43,6 +44,7 @@ pub struct TestRunArgs {
     pub engine: str = "auto",
     pub seed: Option<u64> = .None,
     pub replay: str = "",
+    pub include_raw: bool = false,
 }
 
 @derive(std.Eq, std.Show, std.Json)
@@ -61,7 +63,8 @@ pub struct TestRunResult {
     pub refused: u64,
     pub omitted: u64,
     pub refusals: Vec<TestRefusal>,
-    pub raw_json: str,
+    @std.Json(omit_empty: true)
+    pub raw_json: str = "",
 }
 
 /// Validates a single relative filename segment (prevents path traversal).
@@ -107,11 +110,13 @@ pub fn run_blood_cli(
     }
 }
 
-/// Runs `blood --json check` on `project_dir` and enriches diagnostic codes with `errors.md` fixes.
-pub fn run_check_enriched(
+/// Runs `blood --json check` on `project_dir` using an open DB handle for diagnostic enrichment.
+pub fn run_check_enriched_db(
     info: ToolchainInfo,
+    mut db: bsqlite.Database,
     project_dir: str,
     targets: Vec<str>,
+    include_raw: bool,
 ) -> EnrichedCheck needs { std.sys.Fs, std.sys.Process } fails { BridgeError } {
     let args: Vec<str> = ["--json", "check"]
     for t in targets {
@@ -155,14 +160,14 @@ pub fn run_check_enriched(
 
     let matched_hints: Vec<DiagRef> = []
     let seen_codes: Set<str> = Set.new()
-    if (try all_diagnostic_codes(info.index_db_path)) is .Ok(known) {
+    if (try all_diagnostic_codes_db(mut db)) is .Ok(known) {
         let known_view = known.view_of()
         for msg in diagnostics {
             let codes = extract_diag_codes(msg, known_view)
             for code in codes {
                 if !seen_codes.contains(code) {
                     seen_codes.insert(code.clone())
-                    if (try lookup_diagnostics(info.index_db_path, code)) is .Ok(refs) {
+                    if (try lookup_diagnostics_db(mut db, code)) is .Ok(refs) {
                         for r in move refs {
                             if r.code == code {
                                 matched_hints.push(move r)
@@ -174,13 +179,32 @@ pub fn run_check_enriched(
         }
     }
 
+    let out_raw = if include_raw {
+        if raw_json.is_empty() { res.stderr.clone() } else { raw_json }
+    } else {
+        ""
+    }
     EnrichedCheck {
         ok,
         exit_code: res.exit_code,
-        raw_json: if raw_json.is_empty() { res.stderr.clone() } else { raw_json },
+        raw_json: out_raw,
         diagnostics,
         matched_hints,
     }
+}
+
+/// Runs `blood --json check` on `project_dir` and enriches diagnostic codes with `errors.md` fixes.
+pub fn run_check_enriched(
+    info: ToolchainInfo,
+    project_dir: str,
+    targets: Vec<str>,
+    include_raw: bool,
+) -> EnrichedCheck needs { std.sys.Fs, std.sys.Process } fails { BridgeError } {
+    let db = try { open_index_db(info.index_db_path)? } catch {
+        e => fail BridgeError { message: e.message },
+    }
+    defer db.close()
+    run_check_enriched_db(info, mut db, project_dir, targets, include_raw)?
 }
 
 /// Parses structured JSON output emitted by `blood --json test`.
@@ -334,7 +358,12 @@ pub fn run_tests_structured(
         cmd_args.push(args.replay.clone())
     }
     let res = run_blood_cli(info, args.project_dir, cmd_args, 120)?
-    parse_test_json(res.stdout, res.exit_code, res.stderr)
+    let parsed = parse_test_json(res.stdout, res.exit_code, res.stderr)
+    if args.include_raw || args.list_only {
+        parsed
+    } else {
+        TestRunResult { raw_json: "", ..parsed }
+    }
 }
 
 @derive(std.Eq, std.Show, std.Json)
@@ -344,6 +373,7 @@ pub struct VerifyArgs {
     pub filter: str = "",
     pub engine: str = "auto",
     pub dead: bool = false,
+    pub include_raw: bool = false,
 }
 
 @derive(std.Eq, std.Show, std.Json)
@@ -355,15 +385,17 @@ pub struct VerifyResult {
     pub lint_errors: u64,
     pub lint_warnings: u64,
     pub lint_advice: u64,
-    pub lint_raw_json: str,
+    @std.Json(omit_empty: true)
+    pub lint_raw_json: str = "",
 }
 
-/// Runs `blood check` (with `errors.md` fix hints), `blood test`, and `blood lint` in one call.
-pub fn run_verify_all(
+/// Runs `blood check`, `blood test`, and `blood lint` in one call using an open DB handle.
+pub fn run_verify_all_db(
     info: ToolchainInfo,
+    mut db: bsqlite.Database,
     args: VerifyArgs,
 ) -> VerifyResult needs { std.sys.Fs, std.sys.Process } fails { BridgeError } {
-    let chk = run_check_enriched(info, args.project_dir, args.targets)?
+    let chk = run_check_enriched_db(info, mut db, args.project_dir, args.targets, args.include_raw)?
     let test_res = if chk.ok {
         run_tests_structured(
             info,
@@ -372,6 +404,7 @@ pub fn run_verify_all(
                 targets: args.targets.clone(),
                 filter: args.filter.clone(),
                 engine: args.engine.clone(),
+                include_raw: args.include_raw,
             },
         )?
     } else {
@@ -390,7 +423,7 @@ pub fn run_verify_all(
             refused: 0,
             omitted: 0,
             refusals: [],
-            raw_json: "{\"skipped_due_to\":\"check_failed\"}",
+            raw_json: if args.include_raw { "{\"skipped_due_to\":\"check_failed\"}" } else { "" },
         }
     }
 
@@ -422,6 +455,7 @@ pub fn run_verify_all(
         }
     }
     let lint_ok = lint_out.ok && lint_errors == 0
+    let keep_lint_raw = args.include_raw || lint_errors > 0 || lint_warnings > 0 || lint_advice > 0 || !lint_ok
     VerifyResult {
         ok: chk.ok && test_res.ok && lint_ok,
         check: chk,
@@ -430,7 +464,7 @@ pub fn run_verify_all(
         lint_errors,
         lint_warnings,
         lint_advice,
-        lint_raw_json: lint_raw,
+        lint_raw_json: if keep_lint_raw { lint_raw } else { "" },
     }
 }
 

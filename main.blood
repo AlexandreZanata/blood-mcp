@@ -36,7 +36,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     }
 
     if parsed.show_version {
-        return write_stdout("blood-mcp 0.4.0 (${info.version_line})\n")
+        return write_stdout("blood-mcp 0.5.0 (${info.version_line})\n")
     }
 
     let sub = if parsed.args.is_empty() { "serve" } else { parsed.args[0].clone() }
@@ -87,6 +87,10 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
             }
             mcp.stdio.Error { message, .. } => {
                 std.sys.Stdio.eprintln("blood-mcp: stdio error: $message")
+                return 1
+            }
+            StoreError { message } => {
+                std.sys.Stdio.eprintln("blood-mcp: index error: $message")
                 return 1
             }
         }

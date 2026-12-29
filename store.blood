@@ -383,9 +383,16 @@ priv fn row_to_sig(rs: bsqlite.RowSet, row: u64) -> SigRecord {
     }
 }
 
-/// Queries the SQLite index for matching symbols, ordered by relevance.
-pub fn search_symbols(
-    db_path: str,
+/// Opens a read-only handle to the SQLite index database.
+pub fn open_index_db(db_path: str) -> bsqlite.Database needs { std.sys.Fs } fails { StoreError } {
+    try { bsqlite.Database.open(db_path)? } catch {
+        e => fail map_db_err("open", e),
+    }
+}
+
+/// Queries an open SQLite index handle for matching symbols, ordered by global SQL relevance.
+pub fn search_symbols_db(
+    mut db: bsqlite.Database,
     q: SearchQuery,
 ) -> Vec<SigRecord> needs { std.sys.Fs } fails { StoreError } {
     let q_lc = ascii_lower(trim_ascii(q.query))
@@ -395,11 +402,6 @@ pub fn search_symbols(
     let needs_lc = ascii_lower(trim_ascii(q.needs))
     let fails_lc = ascii_lower(trim_ascii(q.fails))
     let max_rows = std.num.clamp(q.limit, 1u64, 100u64)
-
-    let db = try { bsqlite.Database.open(db_path)? } catch {
-        e => fail map_db_err("open", e),
-    }
-    defer db.close()
 
     let sql = "SELECT scope, pkg_name, kind, name, ns_path, leaf, needs_text, fails_text, signature FROM symbols WHERE 1 = 1"
     let params: Vec<bsqlite.OwnedVal> = []
@@ -459,16 +461,22 @@ pub fn search_symbols(
     out
 }
 
-/// Fetches exact symbol matches by qualified name or leaf name.
-pub fn get_symbol_exact(db_path: str, symbol: str) -> Vec<SigRecord> needs { std.sys.Fs } fails { StoreError } {
+/// Queries the SQLite index for matching symbols, ordered by relevance.
+pub fn search_symbols(
+    db_path: str,
+    q: SearchQuery,
+) -> Vec<SigRecord> needs { std.sys.Fs } fails { StoreError } {
+    let db = open_index_db(db_path)?
+    defer db.close()
+    search_symbols_db(mut db, q)?
+}
+
+/// Fetches exact symbol matches by qualified name or leaf name using an open handle.
+pub fn get_symbol_exact_db(mut db: bsqlite.Database, symbol: str) -> Vec<SigRecord> needs { std.sys.Fs } fails { StoreError } {
     let q_lc = ascii_lower(trim_ascii(symbol))
     if q_lc.is_empty() {
         return []
     }
-    let db = try { bsqlite.Database.open(db_path)? } catch {
-        e => fail map_db_err("open", e),
-    }
-    defer db.close()
     let rs = try {
         db.query_params(
             "SELECT scope, pkg_name, kind, name, ns_path, leaf, needs_text, fails_text, signature FROM symbols WHERE name_lc = ? OR leaf_lc = ? LIMIT 50",
@@ -484,13 +492,9 @@ pub fn get_symbol_exact(db_path: str, symbol: str) -> Vec<SigRecord> needs { std
     out
 }
 
-/// Looks up one diagnostic code in the `diagnostics` table, or searches substrings when `query` is partial.
-pub fn lookup_diagnostics(db_path: str, query: str) -> Vec<DiagRef> needs { std.sys.Fs } fails { StoreError } {
+/// Looks up one diagnostic code in the `diagnostics` table using an open handle.
+pub fn lookup_diagnostics_db(mut db: bsqlite.Database, query: str) -> Vec<DiagRef> needs { std.sys.Fs } fails { StoreError } {
     let q_lc = ascii_lower(trim_ascii(query))
-    let db = try { bsqlite.Database.open(db_path)? } catch {
-        e => fail map_db_err("open", e),
-    }
-    defer db.close()
     let rs = if q_lc.is_empty() {
         try { db.query("SELECT code, raised_when, fix FROM diagnostics ORDER BY code LIMIT 200")? } catch {
             e => fail map_db_err("lookup_diagnostics", e),
@@ -523,12 +527,8 @@ pub fn lookup_diagnostics(db_path: str, query: str) -> Vec<DiagRef> needs { std.
     out
 }
 
-/// Returns all known diagnostic codes for enriching `blood --json check` outputs.
-pub fn all_diagnostic_codes(db_path: str) -> Vec<str> needs { std.sys.Fs } fails { StoreError } {
-    let db = try { bsqlite.Database.open(db_path)? } catch {
-        e => fail map_db_err("open", e),
-    }
-    defer db.close()
+/// Returns all known diagnostic codes using an open handle.
+pub fn all_diagnostic_codes_db(mut db: bsqlite.Database) -> Vec<str> needs { std.sys.Fs } fails { StoreError } {
     let rs = try { db.query("SELECT code FROM diagnostics ORDER BY code")? } catch {
         e => fail map_db_err("all_diagnostic_codes", e),
     }
@@ -539,12 +539,8 @@ pub fn all_diagnostic_codes(db_path: str) -> Vec<str> needs { std.sys.Fs } fails
     out
 }
 
-/// Lists all indexed bundled example relative paths.
-pub fn list_indexed_examples(db_path: str) -> Vec<str> needs { std.sys.Fs } fails { StoreError } {
-    let db = try { bsqlite.Database.open(db_path)? } catch {
-        e => fail map_db_err("open", e),
-    }
-    defer db.close()
+/// Lists all indexed bundled example relative paths using an open handle.
+pub fn list_indexed_examples_db(mut db: bsqlite.Database) -> Vec<str> needs { std.sys.Fs } fails { StoreError } {
     let rs = try { db.query("SELECT rel_path FROM examples ORDER BY rel_path")? } catch {
         e => fail map_db_err("list_indexed_examples", e),
     }
@@ -555,17 +551,13 @@ pub fn list_indexed_examples(db_path: str) -> Vec<str> needs { std.sys.Fs } fail
     out
 }
 
-/// Searches indexed bundled example filenames and full contents using multi-word token scoring.
-pub fn search_examples(db_path: str, query: str, limit: u64) -> Vec<ExampleHit> needs { std.sys.Fs } fails { StoreError } {
+/// Searches indexed bundled example filenames and full contents using an open handle.
+pub fn search_examples_db(mut db: bsqlite.Database, query: str, limit: u64) -> Vec<ExampleHit> needs { std.sys.Fs } fails { StoreError } {
     let tokens = tokenize_query(query)
     if tokens.is_empty() {
         return []
     }
     let max_rows = std.num.clamp(limit, 1u64, 50u64)
-    let db = try { bsqlite.Database.open(db_path)? } catch {
-        e => fail map_db_err("open", e),
-    }
-    defer db.close()
     let rs = try { db.query("SELECT rel_path, content FROM examples ORDER BY rel_path")? } catch {
         e => fail map_db_err("search_examples", e),
     }
