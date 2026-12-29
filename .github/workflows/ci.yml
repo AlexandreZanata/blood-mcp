@@ -26,5 +26,8 @@ jobs:
           blood check
           blood test
           blood lint
-          blood build -o ./blood-mcp
+          blood build --release -o ./blood-mcp
           ./blood-mcp --version
+
+      - name: End-to-end, adversarial, concurrency, and latency validation
+        run: python3 scripts/validate_product.py ./blood-mcp

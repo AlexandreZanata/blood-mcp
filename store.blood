@@ -127,6 +127,15 @@ pub fn load_existing_stats(info: ToolchainInfo) -> Option<IndexStats> needs { st
     }
 }
 
+priv fn remove_temp_if_present(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.remove(path)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
 priv fn load_example_entries(skill_dir: str) -> Vec<(str, str)> needs { std.sys.Fs } {
     let ex_dir = std.path.join(skill_dir, "examples")
     let out: Vec<(str, str)> = []
@@ -157,7 +166,8 @@ priv fn load_example_entries(skill_dir: str) -> Vec<(str, str)> needs { std.sys.
     out
 }
 
-/// Rebuilds the SQLite index from `std.sig`, `pkg.sig`, `errors.md`, and bundled `examples/`.
+/// Rebuilds the SQLite index atomically into a temp file and renames it into place,
+/// recovering cleanly even when an existing cache file is corrupted or truncated.
 pub fn rebuild_index(info: ToolchainInfo) -> IndexStats needs { std.sys.Fs } fails { StoreError } {
     ensure_cache_dir(info.cache_dir)?
     let std_path = std.path.join(info.skill_dir, "std.sig")
@@ -182,138 +192,155 @@ pub fn rebuild_index(info: ToolchainInfo) -> IndexStats needs { std.sys.Fs } fai
     let diag_count = diag_recs.len()
     let example_count = example_recs.len()
 
-    let db = try { bsqlite.Database.open_rw(info.index_db_path)? } catch {
-        e => fail map_db_err("open_rw", e),
+    let tmp_path = "${info.index_db_path}.tmp"
+    if std.sys.Fs.exists(tmp_path) ?? false {
+        let _ = remove_temp_if_present(tmp_path)
     }
-    defer db.close()
-    init_schema(mut db)?
 
-    try {
-        db.transaction { mut tx =>
-            let _ = try { tx.exec("DELETE FROM symbols; DELETE FROM diagnostics; DELETE FROM examples; DELETE FROM meta;")? } catch {
-                e => fail map_db_err("clear", e),
-            }
-            for rec in std_recs {
+    let build_res: Result<(), StoreError> = try {
+        let db = try { bsqlite.Database.open_rw(tmp_path)? } catch {
+            e => fail map_db_err("open_rw", e),
+        }
+        defer db.close()
+        init_schema(mut db)?
+
+        try {
+            db.transaction { mut tx =>
+                let _ = try { tx.exec("DELETE FROM symbols; DELETE FROM diagnostics; DELETE FROM examples; DELETE FROM meta;")? } catch {
+                    e => fail map_db_err("clear", e),
+                }
+                for rec in std_recs {
+                    let _ = try {
+                        tx.exec_params(
+                            "INSERT INTO symbols (scope, pkg_name, kind, name, name_lc, ns_path, leaf, leaf_lc, needs_text, needs_lc, fails_text, fails_lc, signature, sig_lc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            [
+                                bsqlite.OwnedVal.text(rec.scope),
+                                bsqlite.OwnedVal.text(rec.pkg_name),
+                                bsqlite.OwnedVal.text(rec.kind),
+                                bsqlite.OwnedVal.text(rec.name),
+                                bsqlite.OwnedVal.text(ascii_lower(rec.name)),
+                                bsqlite.OwnedVal.text(rec.namespace_path),
+                                bsqlite.OwnedVal.text(rec.leaf),
+                                bsqlite.OwnedVal.text(ascii_lower(rec.leaf)),
+                                bsqlite.OwnedVal.text(rec.needs_text),
+                                bsqlite.OwnedVal.text(ascii_lower(rec.needs_text)),
+                                bsqlite.OwnedVal.text(rec.fails_text),
+                                bsqlite.OwnedVal.text(ascii_lower(rec.fails_text)),
+                                bsqlite.OwnedVal.text(rec.signature),
+                                bsqlite.OwnedVal.text(ascii_lower(rec.signature)),
+                            ],
+                        )?
+                    } catch {
+                        e => fail map_db_err("insert_std", e),
+                    }
+                }
+                for rec in pkg_recs {
+                    let _ = try {
+                        tx.exec_params(
+                            "INSERT INTO symbols (scope, pkg_name, kind, name, name_lc, ns_path, leaf, leaf_lc, needs_text, needs_lc, fails_text, fails_lc, signature, sig_lc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            [
+                                bsqlite.OwnedVal.text(rec.scope),
+                                bsqlite.OwnedVal.text(rec.pkg_name),
+                                bsqlite.OwnedVal.text(rec.kind),
+                                bsqlite.OwnedVal.text(rec.name),
+                                bsqlite.OwnedVal.text(ascii_lower(rec.name)),
+                                bsqlite.OwnedVal.text(rec.namespace_path),
+                                bsqlite.OwnedVal.text(rec.leaf),
+                                bsqlite.OwnedVal.text(ascii_lower(rec.leaf)),
+                                bsqlite.OwnedVal.text(rec.needs_text),
+                                bsqlite.OwnedVal.text(ascii_lower(rec.needs_text)),
+                                bsqlite.OwnedVal.text(rec.fails_text),
+                                bsqlite.OwnedVal.text(ascii_lower(rec.fails_text)),
+                                bsqlite.OwnedVal.text(rec.signature),
+                                bsqlite.OwnedVal.text(ascii_lower(rec.signature)),
+                            ],
+                        )?
+                    } catch {
+                        e => fail map_db_err("insert_pkg", e),
+                    }
+                }
+                for d in diag_recs {
+                    let _ = try {
+                        tx.exec_params(
+                            "INSERT INTO diagnostics (code, raised_when, fix) VALUES (?, ?, ?)",
+                            [
+                                bsqlite.OwnedVal.text(d.code),
+                                bsqlite.OwnedVal.text(d.raised_when),
+                                bsqlite.OwnedVal.text(d.fix),
+                            ],
+                        )?
+                    } catch {
+                        e => fail map_db_err("insert_diag", e),
+                    }
+                }
+                for ex in example_recs {
+                    let _ = try {
+                        tx.exec_params(
+                            "INSERT INTO examples (rel_path, content) VALUES (?, ?)",
+                            [
+                                bsqlite.OwnedVal.text(ex.0),
+                                bsqlite.OwnedVal.text(ex.1),
+                            ],
+                        )?
+                    } catch {
+                        e => fail map_db_err("insert_example", e),
+                    }
+                }
                 let _ = try {
                     tx.exec_params(
-                        "INSERT INTO symbols (scope, pkg_name, kind, name, name_lc, ns_path, leaf, leaf_lc, needs_text, needs_lc, fails_text, fails_lc, signature, sig_lc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        [
-                            bsqlite.OwnedVal.text(rec.scope),
-                            bsqlite.OwnedVal.text(rec.pkg_name),
-                            bsqlite.OwnedVal.text(rec.kind),
-                            bsqlite.OwnedVal.text(rec.name),
-                            bsqlite.OwnedVal.text(ascii_lower(rec.name)),
-                            bsqlite.OwnedVal.text(rec.namespace_path),
-                            bsqlite.OwnedVal.text(rec.leaf),
-                            bsqlite.OwnedVal.text(ascii_lower(rec.leaf)),
-                            bsqlite.OwnedVal.text(rec.needs_text),
-                            bsqlite.OwnedVal.text(ascii_lower(rec.needs_text)),
-                            bsqlite.OwnedVal.text(rec.fails_text),
-                            bsqlite.OwnedVal.text(ascii_lower(rec.fails_text)),
-                            bsqlite.OwnedVal.text(rec.signature),
-                            bsqlite.OwnedVal.text(ascii_lower(rec.signature)),
-                        ],
+                        "INSERT INTO meta (key, value) VALUES (?, ?)",
+                        [bsqlite.OwnedVal.text("blood_version"), bsqlite.OwnedVal.text(info.version_line)],
                     )?
                 } catch {
-                    e => fail map_db_err("insert_std", e),
+                    e => fail map_db_err("insert_meta", e),
                 }
-            }
-            for rec in pkg_recs {
                 let _ = try {
                     tx.exec_params(
-                        "INSERT INTO symbols (scope, pkg_name, kind, name, name_lc, ns_path, leaf, leaf_lc, needs_text, needs_lc, fails_text, fails_lc, signature, sig_lc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        [
-                            bsqlite.OwnedVal.text(rec.scope),
-                            bsqlite.OwnedVal.text(rec.pkg_name),
-                            bsqlite.OwnedVal.text(rec.kind),
-                            bsqlite.OwnedVal.text(rec.name),
-                            bsqlite.OwnedVal.text(ascii_lower(rec.name)),
-                            bsqlite.OwnedVal.text(rec.namespace_path),
-                            bsqlite.OwnedVal.text(rec.leaf),
-                            bsqlite.OwnedVal.text(ascii_lower(rec.leaf)),
-                            bsqlite.OwnedVal.text(rec.needs_text),
-                            bsqlite.OwnedVal.text(ascii_lower(rec.needs_text)),
-                            bsqlite.OwnedVal.text(rec.fails_text),
-                            bsqlite.OwnedVal.text(ascii_lower(rec.fails_text)),
-                            bsqlite.OwnedVal.text(rec.signature),
-                            bsqlite.OwnedVal.text(ascii_lower(rec.signature)),
-                        ],
+                        "INSERT INTO meta (key, value) VALUES (?, ?)",
+                        [bsqlite.OwnedVal.text("std_count"), bsqlite.OwnedVal.text("$std_count")],
                     )?
                 } catch {
-                    e => fail map_db_err("insert_pkg", e),
+                    e => fail map_db_err("insert_meta", e),
                 }
-            }
-            for d in diag_recs {
                 let _ = try {
                     tx.exec_params(
-                        "INSERT INTO diagnostics (code, raised_when, fix) VALUES (?, ?, ?)",
-                        [
-                            bsqlite.OwnedVal.text(d.code),
-                            bsqlite.OwnedVal.text(d.raised_when),
-                            bsqlite.OwnedVal.text(d.fix),
-                        ],
+                        "INSERT INTO meta (key, value) VALUES (?, ?)",
+                        [bsqlite.OwnedVal.text("pkg_count"), bsqlite.OwnedVal.text("$pkg_count")],
                     )?
                 } catch {
-                    e => fail map_db_err("insert_diag", e),
+                    e => fail map_db_err("insert_meta", e),
                 }
-            }
-            for ex in example_recs {
                 let _ = try {
                     tx.exec_params(
-                        "INSERT INTO examples (rel_path, content) VALUES (?, ?)",
-                        [
-                            bsqlite.OwnedVal.text(ex.0),
-                            bsqlite.OwnedVal.text(ex.1),
-                        ],
+                        "INSERT INTO meta (key, value) VALUES (?, ?)",
+                        [bsqlite.OwnedVal.text("diag_count"), bsqlite.OwnedVal.text("$diag_count")],
                     )?
                 } catch {
-                    e => fail map_db_err("insert_example", e),
+                    e => fail map_db_err("insert_meta", e),
                 }
-            }
-            let _ = try {
-                tx.exec_params(
-                    "INSERT INTO meta (key, value) VALUES (?, ?)",
-                    [bsqlite.OwnedVal.text("blood_version"), bsqlite.OwnedVal.text(info.version_line)],
-                )?
-            } catch {
-                e => fail map_db_err("insert_meta", e),
-            }
-            let _ = try {
-                tx.exec_params(
-                    "INSERT INTO meta (key, value) VALUES (?, ?)",
-                    [bsqlite.OwnedVal.text("std_count"), bsqlite.OwnedVal.text("$std_count")],
-                )?
-            } catch {
-                e => fail map_db_err("insert_meta", e),
-            }
-            let _ = try {
-                tx.exec_params(
-                    "INSERT INTO meta (key, value) VALUES (?, ?)",
-                    [bsqlite.OwnedVal.text("pkg_count"), bsqlite.OwnedVal.text("$pkg_count")],
-                )?
-            } catch {
-                e => fail map_db_err("insert_meta", e),
-            }
-            let _ = try {
-                tx.exec_params(
-                    "INSERT INTO meta (key, value) VALUES (?, ?)",
-                    [bsqlite.OwnedVal.text("diag_count"), bsqlite.OwnedVal.text("$diag_count")],
-                )?
-            } catch {
-                e => fail map_db_err("insert_meta", e),
-            }
-            let _ = try {
-                tx.exec_params(
-                    "INSERT INTO meta (key, value) VALUES (?, ?)",
-                    [bsqlite.OwnedVal.text("example_count"), bsqlite.OwnedVal.text("$example_count")],
-                )?
-            } catch {
-                e => fail map_db_err("insert_meta", e),
-            }
-        }?
-    } catch {
-        StoreError { message } => fail StoreError { message },
-        e => fail StoreError { message: "transaction failed: $e" },
+                let _ = try {
+                    tx.exec_params(
+                        "INSERT INTO meta (key, value) VALUES (?, ?)",
+                        [bsqlite.OwnedVal.text("example_count"), bsqlite.OwnedVal.text("$example_count")],
+                    )?
+                } catch {
+                    e => fail map_db_err("insert_meta", e),
+                }
+            }?
+        } catch {
+            StoreError { message } => fail StoreError { message },
+            e => fail StoreError { message: "transaction failed: $e" },
+        }
+    }
+    if build_res is .Err(err) {
+        let _ = remove_temp_if_present(tmp_path)
+        fail err
+    }
+    try { std.sys.Fs.rename(tmp_path, info.index_db_path)? } catch {
+        e => {
+            let _ = remove_temp_if_present(tmp_path)
+            fail StoreError { message: "failed to replace index DB '${info.index_db_path}': $e" }
+        }
     }
 
     IndexStats {
@@ -389,21 +416,24 @@ pub fn search_symbols(
         params.push(bsqlite.OwnedVal.text(pkg_lc))
     }
     if !needs_lc.is_empty() {
-        sql.push(" AND needs_lc LIKE ?")
-        params.push(bsqlite.OwnedVal.text("%$needs_lc%"))
+        sql.push(" AND needs_lc LIKE ? ESCAPE '\\'")
+        let n_pat = "%${escape_like_literal(needs_lc)}%"
+        params.push(bsqlite.OwnedVal.text(n_pat))
     }
     if !fails_lc.is_empty() {
-        sql.push(" AND fails_lc LIKE ?")
-        params.push(bsqlite.OwnedVal.text("%$fails_lc%"))
+        sql.push(" AND fails_lc LIKE ? ESCAPE '\\'")
+        let f_pat = "%${escape_like_literal(fails_lc)}%"
+        params.push(bsqlite.OwnedVal.text(f_pat))
     }
     if !q_lc.is_empty() {
-        sql.push(" AND (name_lc LIKE ? OR leaf_lc LIKE ? OR sig_lc LIKE ?)")
-        let pat = "%$q_lc%"
+        let q_esc = escape_like_literal(q_lc)
+        let pat = "%$q_esc%"
+        let prefix_pat = "$q_esc%"
+        sql.push(" AND (name_lc LIKE ? ESCAPE '\\' OR leaf_lc LIKE ? ESCAPE '\\' OR sig_lc LIKE ? ESCAPE '\\')")
         params.push(bsqlite.OwnedVal.text(pat))
         params.push(bsqlite.OwnedVal.text(pat))
         params.push(bsqlite.OwnedVal.text(pat))
-        sql.push(" ORDER BY CASE WHEN name_lc = ? THEN 0 WHEN leaf_lc = ? THEN 1 WHEN name_lc LIKE ? THEN 2 WHEN leaf_lc LIKE ? THEN 3 WHEN name_lc LIKE ? THEN 4 ELSE 5 END, name_lc")
-        let prefix_pat = "$q_lc%"
+        sql.push(" ORDER BY CASE WHEN name_lc = ? THEN 0 WHEN leaf_lc = ? THEN 1 WHEN name_lc LIKE ? ESCAPE '\\' THEN 2 WHEN leaf_lc LIKE ? ESCAPE '\\' THEN 3 WHEN name_lc LIKE ? ESCAPE '\\' THEN 4 ELSE 5 END, name_lc")
         params.push(bsqlite.OwnedVal.text(q_lc))
         params.push(bsqlite.OwnedVal.text(q_lc))
         params.push(bsqlite.OwnedVal.text(prefix_pat))
@@ -466,10 +496,10 @@ pub fn lookup_diagnostics(db_path: str, query: str) -> Vec<DiagRef> needs { std.
             e => fail map_db_err("lookup_diagnostics", e),
         }
     } else {
-        let pat = "%$q_lc%"
+        let pat = "%${escape_like_literal(q_lc)}%"
         try {
             db.query_params(
-                "SELECT code, raised_when, fix FROM diagnostics WHERE code = ? OR code LIKE ? OR lower(raised_when) LIKE ? OR lower(fix) LIKE ? ORDER BY CASE WHEN code = ? THEN 0 ELSE 1 END, code LIMIT 25",
+                "SELECT code, raised_when, fix FROM diagnostics WHERE code = ? OR code LIKE ? ESCAPE '\\' OR lower(raised_when) LIKE ? ESCAPE '\\' OR lower(fix) LIKE ? ESCAPE '\\' ORDER BY CASE WHEN code = ? THEN 0 ELSE 1 END, code LIMIT 25",
                 [
                     bsqlite.OwnedVal.text(q_lc),
                     bsqlite.OwnedVal.text(pat),

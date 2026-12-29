@@ -1,0 +1,83 @@
+# Product Validation Report — `blood-mcp v0.4.0`
+
+**Date:** `2026-12-29` · **Target compiler:** `blood 0.0.25 (store vintage #e480e909)` · **OpenCode:** `v2.5.1` · **Model:** `opencode-go/deepseek-v4.1-flash` · **Host:** Linux x86_64 (16 logical cores, 31.05 GiB RAM).
+
+`blood-mcp` went through four iterative hardening releases (`0.1.0 → 0.2.0 → 0.3.0 → 0.4.0`), fixing real defects caught by unit tests, adversarial testing, and live LLM traces.
+
+---
+
+## 1. Automated Verification Matrix
+
+| Layer | Command | Result |
+|---|---|---|
+| Typecheck & ownership | `blood check` | `ok: check` (0 diagnostics) |
+| Unit + SQLite tests | `blood test` | **18 / 18 passed** (0 failed, 0 skipped, 0 refused) |
+| Soundness & style lint | `blood lint` | **`ok: 0 lint findings`** (0 errors, 0 warnings, 0 advice) |
+| Release binary | `blood build --release -o ./blood-mcp` | **6.3 MB** native Linux binary |
+| Protocol, security & stress | `python3 scripts/validate_product.py ./blood-mcp` | **PASS** (all checks green; see §2) |
+
+---
+
+## 2. E2E, Security, Recovery, Concurrency & Latency (`validation_v04_product.json`)
+
+| Check | Result |
+|---|---|
+| Protocol handshake, `tools/list` (12 tools), `resources/list` (5 resources) | **PASS** |
+| Happy paths for all 12 tools + all 5 resources | **PASS** |
+| Negative cases (unknown tool, unknown resource `-32002`, bad types, invalid `engine`, missing `project_dir`, unknown guide topic) | **PASS** |
+| Path traversal rejection (`../UPGRADE.md`, `../../etc/passwd`, `/etc/passwd`, `cli/../../etc/passwd`, `a\b`) | **PASS** |
+| SQL injection, `LIKE` wildcard escaping (`100%`, `readXtext`), 4 KB input, UTF-8/emoji (`çãõ🚀`), DB integrity check | **PASS** |
+| Smart `blood_guide` resolution (`{ section: "overview" }`, `{ topic: "list", section: "Packages" }`, `max_chars` UTF-8 boundary) | **PASS** |
+| `blood_check` + `blood_verify` on valid (`vm` + `native`) and failing projects (auto-attaches `errors.md` fix hints) | **PASS** |
+| Corrupted/truncated `index-*.db` automatic recovery (atomic `.tmp` + `rename`) | **PASS** |
+| 4 parallel `blood-mcp` processes hammering the same SQLite index | **PASS** |
+| Cold index build (6,620 `std` + 19,096 `pkg` + 92 diagnostics + 16 examples) | **1,588.4 ms** |
+| Warm startup (`blood-mcp info`) | **13.2 ms** |
+| 50 sequential MCP queries (`blood_search_symbols`) | **p50 39.19 ms · p95 45.65 ms · max 48.22 ms** |
+| Peak RSS across 50-query session | **15.56 MB** |
+
+---
+
+## 3. Multi-Task Real-World LLM Validation (`validation_v04_tasks.json`)
+
+Three diverse Blood `0.0.25` packages built from scratch inside isolated `/tmp/blood-mcp-v04-suite/` directories using **OpenCode `v2.5.1` + `opencode-go/deepseek-v4.1-flash` + `blood-mcp v0.4.0`**:
+
+| Task | Exit | Wall Time | CPU (u+s) | Tree Peak RSS | `blood-mcp` Peak RSS | Steps | Shell Calls | `blood_verify` | Total Tokens | Generated Tests | Lint (E/W/A) | `blood-lint.json` | Binary Size |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|
+| **`json_ledger`** (`std.Json` + `Fs` + `MemFs`) | `0` | 150.71 s | 43.42 s | 897.04 MB | **15.70 MB** | 24 | **5** | 5 | 1,086,102 | **6 / 6** | 0 / 0 / 2 | **none** | 488,656 B |
+| **`semver_lite`** (pure `Copy` enum/struct + parser) | `0` | **57.56 s** | **16.13 s** | **697.75 MB** | **15.69 MB** | **14** | **1** | 2 | **504,470** | **7 / 7** | **0 / 0 / 0** | **none** | 166,128 B |
+| **`wordcount_cli`** (`Map` + `Stdio.Capture`) | `0` | 104.59 s | 18.15 s | 1,029.59 MB | **15.77 MB** | 21 | **6** | 3 | 1,090,691 | **4 / 4** | 0 / 0 / 1 | **none** | 174,904 B |
+
+**Aggregate across all 3 tasks:**
+* **3 / 3** clean exits (`exit 0`, zero hangs, zero timeouts)
+* **17 / 17** generated tests passing
+* **0** lint errors, **0** lint warnings, **0** `blood-lint.json` suppression files
+* **`blood-mcp` RSS:** rock-steady **15.69–15.77 MB** across every single run
+* **Mean shell calls per full package:** **4.0** (down from 24 in the v0.2 no-MCP control — **−83%**)
+
+---
+
+## 4. Real Defects Caught & Fixed During Validation
+
+1. **v0.2 (`score_symbol` case-sensitivity):** unit test caught uppercase filter parameters failing directly against `score_symbol`. Fixed by lowercasing inside `score_symbol`.
+2. **v0.2 (`LIMIT 500` pre-ranking truncation):** broad queries like `"new"` could miss exact matches past row 500. Fixed with global SQL-side `ORDER BY CASE ... END, name_lc LIMIT ?` (verified on 521 rows).
+3. **v0.3 (`blood_examples` filename-only filter):** live LLM trace revealed multi-word content queries returned empty. Fixed by indexing full example source code in `bsqlite` (`examples` table) with ranked snippets.
+4. **v0.3 (`blood_guide` token bloat & missing `topic`):** live LLM trace showed models calling `blood_guide({ section: "overview" })` without `topic`. Fixed with compact Markdown default, `section` `## ` slicing, UTF-8-safe `max_chars`, and `resolve_guide_target` promotion.
+5. **v0.4 (SQL `LIKE` wildcard leakage):** `read_text` could match `readXtext`. Fixed with `escape_like_literal` + `ESCAPE '\'` (verified by dedicated Blood unit test and E2E suite).
+6. **v0.4 (corrupt cache crash):** adversarial test discovered `rebuild_index` called `bsqlite.Database.open_rw` directly on a truncated/corrupt file, failing with `unexpected end of file`. Fixed with atomic temp-file rebuild + `rename` swap + clean `.tmp` cleanup.
+7. **v0.4 (monitor classifier bug):** `run_case_study.py` substring-matched `blood-mcp` in `cmdline`, attributing phantom RSS in control runs. Fixed to inspect executable basename / `argv[0]`.
+
+---
+
+## 5. Reproduce
+
+```sh
+blood check && blood test && blood lint && blood build --release -o ./blood-mcp
+python3 scripts/validate_product.py ./blood-mcp
+python3 scripts/run_v04_task_suite.py
+```
+
+Raw machine-readable reports:
+* [case-studies/validation_v04_product.json](case-studies/validation_v04_product.json)
+* [case-studies/validation_v04_tasks.json](case-studies/validation_v04_tasks.json)
+* [v0.2 A/B Baseline](case-studies/deepseek-v4.1-flash-validation/REPORT.md) · [v0.3 Follow-up](case-studies/deepseek-v4.1-flash-validation/REPORT_V03.md)

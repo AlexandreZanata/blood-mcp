@@ -108,14 +108,16 @@ command = "/path/to/blood-mcp"
 | `BLOOD_TOOLCHAIN_DIR` | Override the toolchain root directory (must contain `share/skill/std.sig`). |
 | `BLOOD_MCP_CACHE` | Override where `index-*.db` SQLite files are stored (defaults to `$XDG_CACHE_HOME/blood-mcp` or `~/.cache/blood-mcp`). |
 
-## Case Studies
+## Validation & Case Studies
 
-* **v0.2 baseline (`blood-mcp` OFF vs ON):** [case-studies/deepseek-v4.1-flash-validation/REPORT.md](case-studies/deepseek-v4.1-flash-validation/REPORT.md) — `opencode v2.5.1` + `opencode-go/deepseek-v4.1-flash` (`15.16 MB` MCP RSS, −50% shell calls, −32% peak tree RSS).
-* **v0.3 `/tmp`-isolated follow-up:** [case-studies/deepseek-v4.1-flash-validation/REPORT_V03.md](case-studies/deepseek-v4.1-flash-validation/REPORT_V03.md) — validates `blood_examples` content search, compact `blood_guide`, and `blood_verify` (`15.70 MB` MCP RSS, **6 vs 25 shell calls [−76%]**, zero `blood-lint.json` suppressions).
+* **Full v0.4.0 Product Validation:** [VALIDATION.md](VALIDATION.md) — **18/18 Blood tests**, **0 lint findings**, **52+ adversarial/protocol/security checks** (path traversal, SQL injection, `LIKE` escaping, atomic corrupt-cache recovery, 4-process concurrent reads), **13.2 ms** warm startup, **39.2 ms p50** / **15.56 MB RSS**, and **3/3 real-world Blood packages** (`json_ledger`, `semver_lite`, `wordcount_cli`) passing cleanly with OpenCode + DeepSeek V4.1 Flash (**17/17 generated tests, 0 lint warnings, 0 suppression files, ~4 shell calls avg**).
+* **v0.2 baseline (`blood-mcp` OFF vs ON):** [case-studies/deepseek-v4.1-flash-validation/REPORT.md](case-studies/deepseek-v4.1-flash-validation/REPORT.md)
+* **v0.3 `/tmp`-isolated follow-up:** [case-studies/deepseek-v4.1-flash-validation/REPORT_V03.md](case-studies/deepseek-v4.1-flash-validation/REPORT_V03.md)
+* **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 
 ## Status
 
-Early MVP targeting Blood `0.0.25` (pre-alpha). Blood's first-party `mcp`, `mcp.stdio`, and `bsqlite` packages are marked early and may change before Blood 1.0.
+Validated **`v0.4.0`** targeting Blood `0.0.25` (pre-alpha). Blood's first-party `mcp`, `mcp.stdio`, and `bsqlite` packages are marked early and may evolve before Blood 1.0. Run `python3 scripts/validate_product.py ./blood-mcp` after upgrading toolchains.
 
 ## License
 

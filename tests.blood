@@ -251,3 +251,91 @@ test "examples table indexes files and serves ranked content search" {
         assert hits[0].path == "json_demo.blood"
     }
 }
+
+test "resolve_guide_target promotes section matching a known topic" {
+    let (t1, s1) = resolve_guide_target("", "overview")
+    assert t1 == "overview"
+    assert s1 == ""
+    let (t2, s2) = resolve_guide_target("list", "Packages")
+    assert t2 == "packages"
+    assert s2 == ""
+    let (t3, s3) = resolve_guide_target("packages", "Workspace")
+    assert t3 == "packages"
+    assert s3 == "Workspace"
+    let (t4, s4) = resolve_guide_target("", "")
+    assert t4 == "list"
+    assert s4 == ""
+}
+
+test "escape_like_literal escapes SQL wildcard characters" {
+    assert escape_like_literal("read_text") == "read\\_text"
+    assert escape_like_literal("100%") == "100\\%"
+    assert escape_like_literal("a\\b") == "a\\\\b"
+}
+
+test "legacy v0.2 cache missing example_count triggers automatic rebuild" {
+    provide { std.sys.Host } {
+        let td = std.r#test.TempDir.with_prefix("blood_mcp_mig_")?
+        defer std.r#test.TempDir.close(move td)?
+        let root = td.path()
+        let skill_dir = std.path.join(std.path.join(root, "share"), "skill")
+        let ex_dir = std.path.join(skill_dir, "examples")
+        let cache_dir = std.path.join(root, "cache")
+        let db_path = std.path.join(cache_dir, "index.db")
+        std.sys.Fs.make_dir_all(ex_dir)?
+        std.sys.Fs.make_dir_all(cache_dir)?
+        std.sys.write_text(std.path.join(skill_dir, "std.sig"), "# std\nfn std.foo() -> u64\n")?
+        std.sys.write_text(std.path.join(ex_dir, "demo.blood"), "fn demo() {}\n")?
+
+        let db = bsqlite.Database.open_rw(db_path)?
+        defer db.close()
+        let _ = db.exec("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO meta VALUES ('blood_version', 'blood 0.0.25 (mig)'); INSERT INTO meta VALUES ('std_count', '1'); INSERT INTO meta VALUES ('pkg_count', '0'); INSERT INTO meta VALUES ('diag_count', '0');")?
+
+        let info = ToolchainInfo {
+            version_line: "blood 0.0.25 (mig)",
+            version_key: "blood_0.0.25_mig",
+            blood_bin: "blood",
+            root_dir: root.clone(),
+            skill_dir,
+            migrations_dir: std.path.join(std.path.join(root, "share"), "migrations"),
+            cache_dir,
+            index_db_path: db_path,
+        }
+        assert load_existing_stats(info) is .None
+        let rebuilt = ensure_index(info)?
+        assert rebuilt.rebuilt
+        assert rebuilt.std_count == 1
+        assert rebuilt.example_count == 1
+    }
+}
+
+test "search_symbols treats SQL LIKE wildcards literally" {
+    provide { std.sys.Host } {
+        let td = std.r#test.TempDir.with_prefix("blood_mcp_esc_")?
+        defer std.r#test.TempDir.close(move td)?
+        let root = td.path()
+        let skill_dir = std.path.join(std.path.join(root, "share"), "skill")
+        let cache_dir = std.path.join(root, "cache")
+        std.sys.Fs.make_dir_all(skill_dir)?
+        std.sys.write_text(
+            std.path.join(skill_dir, "std.sig"),
+            "fn std.read_text(p: str) -> str\nfn std.readXtext(p: str) -> str\n",
+        )?
+        let info = ToolchainInfo {
+            version_line: "blood 0.0.25 (esc)",
+            version_key: "blood_0.0.25_esc",
+            blood_bin: "blood",
+            root_dir: root.clone(),
+            skill_dir,
+            migrations_dir: std.path.join(std.path.join(root, "share"), "migrations"),
+            cache_dir: cache_dir.clone(),
+            index_db_path: std.path.join(cache_dir, "index.db"),
+        }
+        let _ = rebuild_index(info)?
+        let hits = search_symbols(info.index_db_path, SearchQuery { query: "read_text", limit: 10 })?
+        assert hits.len() == 1
+        assert hits[0].name == "std.read_text"
+        let pct = search_symbols(info.index_db_path, SearchQuery { query: "100%", limit: 10 })?
+        assert pct.is_empty()
+    }
+}

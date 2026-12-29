@@ -568,3 +568,53 @@ pub fn truncate_utf8_safe(text: str, max_bytes: u64, suffix: str) -> str {
     out.push(suffix)
     out
 }
+
+/// Returns `true` when `name` matches one of Blood's built-in `blood guide` topic identifiers.
+pub fn is_known_guide_topic(name: str) -> bool {
+    name == "overview"
+        || name == "std"
+        || name == "language"
+        || name == "ownership"
+        || name == "effects"
+        || name == "bytes"
+        || name == "packages"
+        || name == "concurrency"
+        || name == "testing"
+        || name == "ui"
+        || name == "perf"
+        || name == "ffi"
+        || name == "style"
+        || name == "naming"
+        || name == "traps"
+        || name == "upgrading"
+}
+
+/// Resolves `(topic, section)` for `blood_guide`. If `topic` is empty or `"list"` and `section`
+/// names a valid guide topic (a common LLM call mistake spotted in the v0.3 trace), promotes
+/// `section` to `topic` and clears `section`.
+pub fn resolve_guide_target(topic: str, section: str) -> (str, str) {
+    let t = ascii_lower(trim_ascii(topic))
+    let s = trim_ascii(section)
+    let s_lc = ascii_lower(s)
+    if (t.is_empty() || t == "list") && is_known_guide_topic(s_lc) {
+        return (s_lc, "")
+    }
+    if t.is_empty() {
+        return ("list", s)
+    }
+    (t, s)
+}
+
+/// Escapes SQL LIKE wildcards (`\`, `%`, `_`) so user searches match literally when wrapped in `%...%`.
+pub fn escape_like_literal(s: str) -> str {
+    let n = s.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    for i in 0..n {
+        let b = s.byte(i)
+        if b == 92u8 || b == 37u8 || b == 95u8 {
+            out.push_byte(92u8)
+        }
+        out.push_byte(b)
+    }
+    (try out.to_str()).unwrap_or(s.clone())
+}

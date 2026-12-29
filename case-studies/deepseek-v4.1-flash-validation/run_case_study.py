@@ -35,16 +35,18 @@ TIMEOUT_S = 420
 def classify_proc(proc: psutil.Process) -> str:
     try:
         name = proc.name().lower()
-        cmd = " ".join(proc.cmdline()).lower()
+        exe = os.path.basename(proc.exe()).lower()
+        argv = proc.cmdline()
+        argv0 = os.path.basename(argv[0]).lower() if argv else ""
     except (psutil.NoSuchProcess, psutil.AccessDenied):
         return "other"
-    if "blood-mcp" in name or "/blood-mcp" in cmd:
+    if exe == "blood-mcp" or argv0 == "blood-mcp" or name == "blood-mcp":
         return "blood-mcp"
-    if name in ("blood", "blood-dev") or cmd.startswith("blood ") or "/bin/blood" in cmd:
+    if exe in ("blood", "blood-dev") or argv0 in ("blood", "blood-dev") or name in ("blood", "blood-dev"):
         return "blood"
-    if "clang" in name or "lld" in name or name == "ld":
+    if "clang" in exe or "lld" in exe or exe == "ld" or "clang" in name:
         return "clang"
-    if "opencode" in name or "/opencode" in cmd:
+    if exe == "opencode" or argv0 == "opencode" or name == "opencode":
         return "opencode"
     return "other"
 

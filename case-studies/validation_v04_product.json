@@ -1,0 +1,27 @@
+{
+  "bin": "blood-mcp",
+  "checks": {
+    "cold_index": {
+      "blood_version": "blood 0.0.25 (store vintage #e480e909)",
+      "index_db_path": "/tmp/blood_mcp_val_zdcqmhbg/cache/index-blood_0.0.25__store_vintage__e480e909_.db",
+      "std_count": 6620,
+      "pkg_count": 19096,
+      "diag_count": 92,
+      "example_count": 16,
+      "rebuilt": true
+    },
+    "native_verify": "passed",
+    "protocol_security_regression": "passed_52_assertions",
+    "corrupt_cache_recovery": "passed",
+    "concurrent_4proc_reads": "passed",
+    "latency_rss_50q": "passed"
+  },
+  "timings": {
+    "cold_reindex_ms": 1588.4,
+    "warm_info_ms": 13.2,
+    "query_50_p50_ms": 39.19,
+    "query_50_p95_ms": 45.65,
+    "query_50_max_ms": 48.22,
+    "session_peak_rss_mb": 15.56
+  }
+}

@@ -131,8 +131,8 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
 
         mcp.Tool.new(
             "blood_guide",
-            "Read compact plain-text/Markdown documentation directly from the installed compiler (`blood guide <topic>`). Use `section` to fetch only one `## ` heading (avoids truncation/token bloat), `max_chars` to cap output, or `format=\"json\"` for raw JSON.",
-            schema_or_empty(r#"{"type":"object","properties":{"topic":{"type":"string","default":"list","description":"Guide topic id (overview, std, language, ownership, effects, bytes, packages, concurrency, testing, ui, perf, ffi, style, naming, traps, upgrading, or list)"},"section":{"type":"string","description":"Optional substring matching a `## ` Markdown heading inside the topic to return only that section"},"format":{"type":"string","enum":["text","json"],"default":"text","description":"Compact plain Markdown text (default) or raw JSON"},"max_chars":{"type":"integer","minimum":0,"default":0,"description":"Optional UTF-8-safe byte cap (0 = unlimited)"}},"additionalProperties":false}"#),
+            "Read compact plain-text/Markdown documentation directly from the installed compiler (`blood guide <topic>`). Always pass `topic` (e.g. \"overview\", \"std\", \"language\", \"packages\"); if `topic` is omitted and `section` matches a topic name, it resolves automatically. Use `section` to extract only one `## ` heading, `max_chars` to cap bytes, or `format=\"json\"` for raw JSON.",
+            schema_or_empty(r#"{"type":"object","properties":{"topic":{"type":"string","default":"list","description":"Guide topic id (overview, std, language, ownership, effects, bytes, packages, concurrency, testing, ui, perf, ffi, style, naming, traps, upgrading, or list)"},"section":{"type":"string","description":"Optional substring matching a `## ` Markdown heading inside `topic` to return only that section"},"format":{"type":"string","enum":["text","json"],"default":"text","description":"Compact plain Markdown text (default) or raw JSON"},"max_chars":{"type":"integer","minimum":0,"default":0,"description":"Optional UTF-8-safe byte cap (0 = unlimited)"}},"additionalProperties":false}"#),
         ).with_annotations(ro_annotations("Read Blood Guide")),
 
         mcp.Tool.new(
@@ -296,16 +296,16 @@ pub fn dispatch_tool(
         let args = try { call.decode<GuideArgs>()? } catch {
             e => return (mcp.Tool.Result.error("invalid arguments: ${e.format()}"), .None),
         }
-        let topic = if trim_ascii(args.topic).is_empty() { "list" } else { trim_ascii(args.topic) }
+        let (topic, effective_section) = resolve_guide_target(args.topic, args.section)
         let want_json = ascii_lower(trim_ascii(args.format)) == "json"
         let cmd_args: Vec<str> = if want_json { ["--json", "guide", topic.clone()] } else { ["guide", topic.clone()] }
         let res = match try run_blood_cli(info, "", cmd_args, 15) {
             .Ok(out) => {
                 if out.ok {
-                    let body = if want_json || trim_ascii(args.section).is_empty() {
+                    let body = if want_json || effective_section.is_empty() {
                         out.stdout
                     } else {
-                        extract_guide_section(out.stdout, args.section)
+                        extract_guide_section(out.stdout, effective_section)
                     }
                     let final_body = if args.max_chars > 0 {
                         truncate_utf8_safe(body, args.max_chars, "\n... [truncated; pass `section` or `max_chars: 0`]")

@@ -6,10 +6,10 @@ pub fn serve_stdio(info: ToolchainInfo, initial_stats: IndexStats)
     fails { mcp.Error, mcp.stdio.Error }
 {
     let catalog = build_catalog()?
-    let instructions = "Exact local index and CLI bridge for ${info.version_line}. Prefer blood_search_symbols, blood_get_symbol, blood_examples (searches file contents), blood_guide (compact text with optional section filter), and blood_diagnostics_ref over guessing pre-alpha Blood APIs. Use blood_check (auto-attaches errors.md fix hints) or blood_verify (check + test + lint in one call) instead of raw shell."
+    let instructions = "Exact local index and CLI bridge for ${info.version_line}. Prefer blood_search_symbols, blood_get_symbol, blood_examples (searches file contents), blood_guide (always pass topic=\"overview|std|language|ownership|effects|bytes|packages|concurrency|testing|ui|perf|ffi|style|naming|traps|upgrading\"; optional section filters a ## heading), and blood_diagnostics_ref over guessing pre-alpha Blood APIs. Use blood_check (auto-attaches errors.md fix hints) or blood_verify (check + test + lint in one call) instead of raw shell."
     let cfg = mcp.Session.Config {
         instructions: .Some(instructions),
-        ..mcp.Session.Config.new("blood-mcp", "0.3.0"),
+        ..mcp.Session.Config.new("blood-mcp", "0.4.0"),
     }
     let session = mcp.Session.new(move cfg, move catalog)?
     let runner = mcp.stdio.Runner.new()
