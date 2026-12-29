@@ -428,19 +428,42 @@ pub fn search_symbols_db(
         params.push(bsqlite.OwnedVal.text(f_pat))
     }
     if !q_lc.is_empty() {
-        let q_esc = escape_like_literal(q_lc)
-        let pat = "%$q_esc%"
-        let prefix_pat = "$q_esc%"
-        sql.push(" AND (name_lc LIKE ? ESCAPE '\\' OR leaf_lc LIKE ? ESCAPE '\\' OR sig_lc LIKE ? ESCAPE '\\')")
-        params.push(bsqlite.OwnedVal.text(pat))
-        params.push(bsqlite.OwnedVal.text(pat))
-        params.push(bsqlite.OwnedVal.text(pat))
-        sql.push(" ORDER BY CASE WHEN name_lc = ? THEN 0 WHEN leaf_lc = ? THEN 1 WHEN name_lc LIKE ? ESCAPE '\\' THEN 2 WHEN leaf_lc LIKE ? ESCAPE '\\' THEN 3 WHEN name_lc LIKE ? ESCAPE '\\' THEN 4 ELSE 5 END, name_lc")
-        params.push(bsqlite.OwnedVal.text(q_lc))
-        params.push(bsqlite.OwnedVal.text(q_lc))
-        params.push(bsqlite.OwnedVal.text(prefix_pat))
-        params.push(bsqlite.OwnedVal.text(prefix_pat))
-        params.push(bsqlite.OwnedVal.text(pat))
+        let tokens = split_search_tokens(q_lc)
+        if tokens.len() <= 1 {
+            let tok = if tokens.is_empty() { q_lc.clone() } else { tokens[0].clone() }
+            let q_esc = escape_like_literal(tok)
+            let pat = "%$q_esc%"
+            let prefix_pat = "$q_esc%"
+            sql.push(" AND (name_lc LIKE ? ESCAPE '\\' OR leaf_lc LIKE ? ESCAPE '\\' OR sig_lc LIKE ? ESCAPE '\\')")
+            params.push(bsqlite.OwnedVal.text(pat))
+            params.push(bsqlite.OwnedVal.text(pat))
+            params.push(bsqlite.OwnedVal.text(pat))
+            sql.push(" ORDER BY CASE WHEN name_lc = ? THEN 0 WHEN leaf_lc = ? THEN 1 WHEN name_lc LIKE ? ESCAPE '\\' THEN 2 WHEN leaf_lc LIKE ? ESCAPE '\\' THEN 3 WHEN name_lc LIKE ? ESCAPE '\\' THEN 4 ELSE 5 END, name_lc")
+            params.push(bsqlite.OwnedVal.text(tok))
+            params.push(bsqlite.OwnedVal.text(tok))
+            params.push(bsqlite.OwnedVal.text(prefix_pat))
+            params.push(bsqlite.OwnedVal.text(prefix_pat))
+            params.push(bsqlite.OwnedVal.text(pat))
+        } else {
+            for tok in tokens {
+                let pat = "%${escape_like_literal(tok)}%"
+                sql.push(" AND (name_lc LIKE ? ESCAPE '\\' OR leaf_lc LIKE ? ESCAPE '\\' OR sig_lc LIKE ? ESCAPE '\\')")
+                params.push(bsqlite.OwnedVal.text(pat))
+                params.push(bsqlite.OwnedVal.text(pat))
+                params.push(bsqlite.OwnedVal.text(pat))
+            }
+            sql.push(" ORDER BY CASE WHEN name_lc = ? THEN 0 WHEN leaf_lc = ? THEN 1 WHEN (")
+            params.push(bsqlite.OwnedVal.text(q_lc))
+            params.push(bsqlite.OwnedVal.text(q_lc))
+            for i in 0..tokens.len() {
+                if i > 0 {
+                    sql.push(" AND ")
+                }
+                sql.push("name_lc LIKE ? ESCAPE '\\'")
+                params.push(bsqlite.OwnedVal.text("%${escape_like_literal(tokens[i])}%"))
+            }
+            sql.push(") THEN 2 ELSE 3 END, name_lc")
+        }
     } else {
         sql.push(" ORDER BY name_lc")
     }

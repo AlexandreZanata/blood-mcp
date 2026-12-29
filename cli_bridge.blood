@@ -367,6 +367,38 @@ pub fn run_tests_structured(
 }
 
 @derive(std.Eq, std.Show, std.Json)
+pub struct LintFinding {
+    pub rule: str,
+    pub severity: str,
+    pub file: str,
+    pub line: u64,
+    pub col: u64,
+    pub message: str,
+    @std.Json(omit_empty: true)
+    pub suggestion: str = "",
+}
+
+@derive(std.Eq, std.Show, std.Json)
+pub struct LintResult {
+    pub ok: bool,
+    pub exit_code: u64,
+    pub errors: u64,
+    pub warnings: u64,
+    pub advice: u64,
+    pub findings: Vec<LintFinding>,
+    @std.Json(omit_empty: true)
+    pub raw_json: str = "",
+}
+
+@derive(std.Eq, std.Show, std.Json)
+pub struct LintArgs {
+    pub project_dir: str,
+    pub dead: bool = false,
+    pub targets: Vec<str> = [],
+    pub include_raw: bool = false,
+}
+
+@derive(std.Eq, std.Show, std.Json)
 pub struct VerifyArgs {
     pub project_dir: str,
     pub targets: Vec<str> = [],
@@ -385,11 +417,109 @@ pub struct VerifyResult {
     pub lint_errors: u64,
     pub lint_warnings: u64,
     pub lint_advice: u64,
+    pub lint_findings: Vec<LintFinding>,
     @std.Json(omit_empty: true)
     pub lint_raw_json: str = "",
 }
 
+/// Parses structured JSON output emitted by `blood --json lint` into compact findings.
+pub fn parse_lint_json(
+    raw_json: str,
+    exit_code: u64,
+    fallback_stderr: str,
+    include_raw: bool,
+) -> LintResult {
+    let trimmed = trim_ascii(raw_json)
+    let errors = 0u64
+    let warnings = 0u64
+    let advice = 0u64
+    let findings: Vec<LintFinding> = []
+    if !trimmed.is_empty() {
+        let lb = std.bytes.of_str(trimmed)
+        let cur = std.json.Cursor.new(lb.view_of())
+        if (try cur.opt_u64("errors")) is .Ok(.Some(v)) {
+            errors = v
+        }
+        if (try cur.opt_u64("warnings")) is .Ok(.Some(v)) {
+            warnings = v
+        }
+        if (try cur.opt_u64("advice")) is .Ok(.Some(v)) {
+            advice = v
+        }
+        if (try cur.get_field("findings")) is .Ok(.Some(arr)) {
+            let c = arr
+            loop {
+                match try c.next_elem() {
+                    .Ok(.Some(item)) => {
+                        let rule = match try item.opt_str("rule") {
+                            .Ok(.Some(s)) => s,
+                            _ => "",
+                        }
+                        let severity = match try item.opt_str("severity") {
+                            .Ok(.Some(s)) => s,
+                            _ => "",
+                        }
+                        let message = match try item.opt_str("message") {
+                            .Ok(.Some(s)) => s,
+                            _ => "",
+                        }
+                        let suggestion = match try item.opt_str("suggestion") {
+                            .Ok(.Some(s)) => s,
+                            _ => "",
+                        }
+                        let file = ""
+                        let line = 0u64
+                        let col = 0u64
+                        if (try item.get_field("span")) is .Ok(.Some(sp)) {
+                            if (try sp.opt_str("file")) is .Ok(.Some(s)) {
+                                file = s
+                            }
+                            if (try sp.opt_u64("line")) is .Ok(.Some(v)) {
+                                line = v
+                            }
+                            if (try sp.opt_u64("col")) is .Ok(.Some(v)) {
+                                col = v
+                            }
+                        }
+                        if !rule.is_empty() || !message.is_empty() {
+                            findings.push(LintFinding { rule, severity, file, line, col, message, suggestion })
+                        }
+                    }
+                    _ => break,
+                }
+            }
+        }
+    }
+    let ok = exit_code == 0 && errors == 0
+    let keep_raw = include_raw || (!ok && findings.is_empty())
+    let raw_out = if keep_raw {
+        if trimmed.is_empty() { fallback_stderr.clone() } else { trimmed }
+    } else {
+        ""
+    }
+    LintResult { ok, exit_code, errors, warnings, advice, findings, raw_json: raw_out }
+}
+
+/// Runs `blood --json lint` inside `args.project_dir` and returns compact structured findings.
+pub fn run_lint_structured(
+    info: ToolchainInfo,
+    args: LintArgs,
+) -> LintResult needs { std.sys.Process } fails { BridgeError } {
+    let lint_args: Vec<str> = ["--json", "lint"]
+    if args.dead {
+        lint_args.push("--dead")
+    }
+    for t in args.targets {
+        if !trim_ascii(t).is_empty() {
+            lint_args.push(t.clone())
+        }
+    }
+    let out = run_blood_cli(info, args.project_dir, lint_args, 60)?
+    parse_lint_json(out.stdout, out.exit_code, out.stderr, args.include_raw)
+}
+
 /// Runs `blood check`, `blood test`, and `blood lint` in one call using an open DB handle.
+/// Skips both `test` and `lint` when `check` fails to avoid redundant compiler work and noise.
 pub fn run_verify_all_db(
     info: ToolchainInfo,
     mut db: bsqlite.Database,
@@ -427,44 +557,38 @@ pub fn run_verify_all_db(
         }
     }
 
-    let lint_args: Vec<str> = ["--json", "lint"]
-    if args.dead {
-        lint_args.push("--dead")
-    }
-    for t in args.targets {
-        if !trim_ascii(t).is_empty() {
-            lint_args.push(t.clone())
+    let lint_res = if chk.ok {
+        run_lint_structured(
+            info,
+            LintArgs {
+                project_dir: args.project_dir.clone(),
+                dead: args.dead,
+                targets: args.targets.clone(),
+                include_raw: args.include_raw,
+            },
+        )?
+    } else {
+        LintResult {
+            ok: false,
+            exit_code: 0,
+            errors: 0,
+            warnings: 0,
+            advice: 0,
+            findings: [],
+            raw_json: if args.include_raw { "{\"skipped_due_to\":\"check_failed\"}" } else { "" },
         }
     }
-    let lint_out = run_blood_cli(info, args.project_dir, lint_args, 60)?
-    let lint_raw = trim_ascii(if !trim_ascii(lint_out.stdout).is_empty() { lint_out.stdout } else { lint_out.stderr })
-    let lint_errors = 0u64
-    let lint_warnings = 0u64
-    let lint_advice = 0u64
-    if !lint_raw.is_empty() {
-        let lb = std.bytes.of_str(lint_raw)
-        let cur = std.json.Cursor.new(lb.view_of())
-        if (try cur.opt_u64("errors")) is .Ok(.Some(v)) {
-            lint_errors = v
-        }
-        if (try cur.opt_u64("warnings")) is .Ok(.Some(v)) {
-            lint_warnings = v
-        }
-        if (try cur.opt_u64("advice")) is .Ok(.Some(v)) {
-            lint_advice = v
-        }
-    }
-    let lint_ok = lint_out.ok && lint_errors == 0
-    let keep_lint_raw = args.include_raw || lint_errors > 0 || lint_warnings > 0 || lint_advice > 0 || !lint_ok
+
     VerifyResult {
-        ok: chk.ok && test_res.ok && lint_ok,
+        ok: chk.ok && test_res.ok && lint_res.ok,
         check: chk,
         test_result: test_res,
-        lint_ok,
-        lint_errors,
-        lint_warnings,
-        lint_advice,
-        lint_raw_json: if keep_lint_raw { lint_raw } else { "" },
+        lint_ok: lint_res.ok,
+        lint_errors: lint_res.errors,
+        lint_warnings: lint_res.warnings,
+        lint_advice: lint_res.advice,
+        lint_findings: lint_res.findings,
+        lint_raw_json: lint_res.raw_json,
     }
 }
 

@@ -135,3 +135,26 @@ Raw files: [case-studies/validation_v05_product.json](case-studies/validation_v0
 | **OpenCode** | `opencode mcp list` (in repo): `✓ blood connected` | **PASS** — called all 3 tools in parallel; compact 3-line search output, `blood_verify` `ok: true`, `passed: 1`, `lint: 0/0/0` |
 | **Codex** | `codex mcp list`: `blood enabled` | **PASS** — called all 3 tools (`exit 0`, 25 s, 6,766 tokens); `std: 6620`, `pkg: 19096`, `diagnostics: 92`, `examples: 16`, `blood_verify` `ok: true`, `passed: 1`, `lint: 0/0/0` |
 | **Claude Code** | `claude mcp list`: `blood ... - ✔ Connected` | **BLOCKED (local auth)** — headless `claude -p` returned `OAuth session expired and could not be refreshed`; stdio connection verified, live LLM turn requires local re-auth |
+
+---
+
+## 8. `v0.7.0` Multi-Token Search, Structured Lint, `doctor`, & Multi-Platform Releases
+
+`v0.7.0` fixes multi-word symbol search (`"json decode"` previously matched 0 rows due to contiguous substring `LIKE`), replaces raw `blood lint` JSON dumps with compact structured `LintFinding` records, skips redundant `blood lint` inside `blood_verify` when `blood check` fails, exposes `blood://SKILL.md`, adds `max_chars` to `blood_project_map`, introduces `blood-mcp doctor`, and expands `.github/workflows/release.yml` to a 3-target matrix (`linux-x86_64`, `linux-arm64`, `macos-arm64`) with a single atomic `publish` job.
+
+### Verification (`blood 0.0.25 (store vintage #e480e909)`)
+
+| Metric / Check | `v0.6.0` | `v0.7.0` | Delta |
+|---|---:|---:|---:|
+| Blood tests (`blood test`) | 19 / 19 | **22 / 22** | +3 tests |
+| `blood lint` findings | 0 / 0 / 0 | **0 / 0 / 0** | clean |
+| `validate_product.py` assertions | 54 | **60** | +6 checks |
+| `blood_verify` compact payload (`good_proj`) | 2,217 B | **1,430 B** | **−35.5% (−82.9% vs `v0.4.0`)** |
+| `blood_search_symbols` compact payload | 455 B | **455 B** | flat |
+| `search "json decode"` (multi-token) | 0 matches | **22 matches** | fixed |
+| Cold reindex / warm info | 1,240.0 / 6.7 ms | **458.5 / 2.9 ms** | warm OS cache |
+| 50-query p50 / p95 / max | 26.33 / 36.3 / 40.54 ms | **24.32 / 30.69 / 33.39 ms** | steady |
+| Peak RSS (50-query session) | 15.57 MB | **15.56 MB** | flat |
+| `blood-mcp doctor` (with & without `BLOOD_CC`) | n/a | **PASS** (detects missing `clang`, returns hint) | new |
+
+*Ranking note:* for multi-token queries without `pkg`, SQL currently groups all `name_lc`-matching rows ahead of `sig_lc` matches alphabetically (e.g. `jsonrpc.Notification.decode_params` sorts before `std.json.decode` for `"json decode"`). Exact token-segment boosting is a candidate for `v0.8.0`.

@@ -30,6 +30,7 @@ jobs:
           blood lint
           blood build --release -o ./blood-mcp
           ./blood-mcp --version
+          ./blood-mcp doctor
 
       - name: End-to-end, adversarial, concurrency, and latency validation
         run: python3 scripts/validate_product.py ./blood-mcp

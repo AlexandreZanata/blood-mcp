@@ -50,6 +50,7 @@ EXPECTED_RESOURCES = [
     "blood://references/traps.md",
     "blood://references/language.md",
     "blood://migrations/UPGRADE.md",
+    "blood://SKILL.md",
 ]
 
 
@@ -173,6 +174,24 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
         assert warm_info["index"]["rebuilt"] is False
         report["timings"]["warm_info_ms"] = warm_ms
 
+        # 2b. Doctor subcommand check
+        r_doc = subprocess.run(
+            [str(bin_path), "--cache-dir", str(cache_dir), "doctor"],
+            text=True,
+            capture_output=True,
+            env=make_env(),
+            timeout=30,
+        )
+        assert r_doc.returncode == 0, f"doctor failed: {r_doc.stderr} {r_doc.stdout}"
+        doc_rep = json.loads(r_doc.stdout)
+        assert doc_rep["ok"] is True and doc_rep["index_healthy"] is True
+        assert doc_rep["std_count"] == cold_stats["std_count"]
+        assert doc_rep["pkg_count"] == cold_stats["pkg_count"]
+        report["checks"]["doctor"] = {
+            "native_ready": doc_rep["native_ready"],
+            "blood_cc_set": doc_rep["blood_cc_set"],
+        }
+
         # 3. Protocol, happy paths, smart blood_guide, adversarial security, and negative tests
         reqs: list[dict[str, Any]] = [
             {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
@@ -235,6 +254,10 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
             # Integrity check + v0.5 compact defaults + post-reindex hot-swap query
             call_tool(52, "blood_info", {}),
             call_tool(54, "blood_search_symbols", {"query": "read_text", "pkg": "std", "limit": 5}),
+            # v0.7 multi-token search, project_map cap, and SKILL.md resource
+            call_tool(55, "blood_search_symbols", {"query": "json decode", "pkg": "std", "limit": 5, "format": "json"}),
+            call_tool(56, "blood_project_map", {"project_dir": str(good_proj), "sig": True, "deps": True, "max_chars": 80}),
+            {"jsonrpc": "2.0", "id": 57, "method": "resources/read", "params": {"uri": "blood://SKILL.md"}},
         ]
         # Only test native engine when Clang is available
         if os.environ.get("BLOOD_CC") or shutil.which("clang"):
@@ -272,16 +295,22 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
         assert by_id[19]["result"]["structuredContent"]["ok"] is True
         bad_chk = by_id[20]["result"]["structuredContent"]
         assert bad_chk["ok"] is False and any(h["code"] == "type_mismatch" for h in bad_chk["matched_hints"])
-        assert json.loads(by_id[21]["result"]["content"][0]["text"])["errors"] == 0
+        lint_res = by_id[21]["result"]["structuredContent"]
+        assert lint_res["ok"] is True and lint_res["errors"] == 0 and isinstance(lint_res["findings"], list)
+        assert "raw_json" not in lint_res
         assert "val_good.add" in by_id[22]["result"]["content"][0]["text"]
         assert by_id[23]["result"]["structuredContent"]["listed"] == 1
         assert by_id[24]["result"]["structuredContent"]["passed"] == 1
-        assert by_id[25]["result"]["structuredContent"]["ok"] is True
+        good_ver = by_id[25]["result"]["structuredContent"]
+        assert good_ver["ok"] is True and isinstance(good_ver["lint_findings"], list)
+        assert "lint_raw_json" not in good_ver
         compact_verify_bytes = len(json.dumps(by_id[25]["result"]))
         assert compact_verify_bytes < 3000, f"expected compact blood_verify < 3000B, got {compact_verify_bytes}"
         report["timings"]["compact_verify_bytes"] = compact_verify_bytes
         bad_ver = by_id[26]["result"]["structuredContent"]
-        assert bad_ver["ok"] is False and bad_ver["check"]["ok"] is False and bad_ver["test_result"]["executed"] == 0
+        assert bad_ver["ok"] is False and bad_ver["check"]["ok"] is False
+        assert bad_ver["test_result"]["executed"] == 0 and bad_ver["lint_ok"] is False
+        assert "lint_raw_json" not in bad_ver
         assert by_id[27]["result"]["structuredContent"]["rebuilt"] is True
 
         # Resources
@@ -310,6 +339,10 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
         compact_search_bytes = len(json.dumps(by_id[54]["result"]))
         assert compact_search_bytes < 1000, f"expected compact search < 1000B, got {compact_search_bytes}"
         report["timings"]["compact_search_bytes"] = compact_search_bytes
+        mt_hits = by_id[55]["result"]["structuredContent"]["matches"]
+        assert mt_hits and any("decode" in h["name"] for h in mt_hits), mt_hits
+        assert "truncated" in by_id[56]["result"]["content"][0]["text"]
+        assert by_id[57]["result"]["contents"][0]["text"]
 
         if 53 in by_id:
             nat_ver = by_id[53]["result"]["structuredContent"]
@@ -318,7 +351,7 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
         else:
             report["checks"]["native_verify"] = "skipped_no_clang"
 
-        report["checks"]["protocol_security_regression"] = "passed_54_assertions"
+        report["checks"]["protocol_security_regression"] = "passed_60_assertions"
 
         # 4. Corrupted cache recovery
         corrupt_dir = td / "corrupt_cache"

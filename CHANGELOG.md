@@ -2,6 +2,16 @@
 
 All notable changes to `blood-mcp` are documented here.
 
+## [0.7.0] - 2026-12-29
+
+### Added
+- **Multi-token `blood_search_symbols`:** space-separated queries (e.g. `"json decode"`, `"fs read_text malformed"`) match all tokens across symbol name, leaf, and signature with literal SQL `LIKE` escaping and aligned `score_symbol` ranking (capped to 8 unique tokens).
+- **Structured `blood_lint` & lean `blood_verify`:** `parse_lint_json` parses `findings` (`rule`, `severity`, `file`, `line`, `col`, `message`, `suggestion`), omits raw JSON by default (`include_raw: false`, keeping fallback raw output only on unparsed failures), and skips redundant `blood lint` in `blood_verify` when `blood check` fails. **`compact_verify_bytes`: `2,217 B → 1,430 B` (−35.5% vs `v0.6.0`, −82.9% vs `v0.4.0`).**
+- **`blood-mcp doctor` CLI subcommand:** prints JSON diagnostics for toolchain paths, index health/counts, `BLOOD_CC`/`clang` native readiness, and actionable setup hints.
+- **`blood://SKILL.md` MCP resource** (6th resource) and UTF-8-safe **`max_chars`** parameter on `blood_project_map`.
+- **Multi-platform release workflow** (`.github/workflows/release.yml`): matrix builds & validates `linux-x86_64`, `linux-arm64`, and `macos-arm64` with portable Python SHA-256 generation, followed by a single `publish` job attaching all assets atomically.
+- 3 new Blood unit tests (**22/22 passed**, **0 lint findings**) and 6 new checks in `scripts/validate_product.py` (**60 assertions**).
+
 ## [0.6.0] - 2026-12-29
 
 ### Added

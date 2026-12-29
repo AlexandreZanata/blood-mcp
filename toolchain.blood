@@ -91,7 +91,7 @@ priv fn has_skill_dir(root: str) -> bool needs { std.sys.Fs } {
     std.sys.Fs.exists(sig) ?? false
 }
 
-priv fn find_on_path(bin_name: str) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+pub fn find_on_path(bin_name: str) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
     if bin_name.contains("/") {
         let ok = std.sys.Fs.exists(bin_name) ?? false
         return if ok { .Some(bin_name.clone()) } else { .None }
@@ -170,5 +170,68 @@ pub fn discover_toolchain(cache_override: Option<str>) -> ToolchainInfo
         migrations_dir,
         cache_dir,
         index_db_path,
+    }
+}
+
+@derive(std.Eq, std.Show, std.Json)
+pub struct DoctorReport {
+    pub ok: bool,
+    pub blood_mcp_version: str,
+    pub blood_version: str,
+    pub blood_bin: str,
+    pub root_dir: str,
+    pub skill_dir: str,
+    pub index_db_path: str,
+    pub index_healthy: bool,
+    pub std_count: u64,
+    pub pkg_count: u64,
+    pub diag_count: u64,
+    pub example_count: u64,
+    pub blood_cc_set: bool,
+    pub clang_path: str,
+    pub native_ready: bool,
+    pub hints: Vec<str>,
+}
+
+/// Inspects toolchain, SQLite index health, and Clang/`BLOOD_CC` availability for `blood-mcp doctor`.
+pub fn run_doctor(info: ToolchainInfo, stats: IndexStats) -> DoctorReport needs { std.sys.Env, std.sys.Fs } {
+    let hints: Vec<str> = []
+    let cc_env = std.sys.Env.var_non_empty("BLOOD_CC")
+    let blood_cc_set = cc_env is .Some(_)
+    let clang_path = match cc_env {
+        .Some(cc) => find_on_path(cc) ?? "",
+        .None => find_on_path("clang") ?? "",
+    }
+    let native_ready = !clang_path.is_empty()
+    if blood_cc_set && !native_ready {
+        hints.push("BLOOD_CC is set but points to a missing executable; fix BLOOD_CC or install clang.")
+    } else if !native_ready {
+        hints.push("No clang found on PATH; VM tests work, but native builds/tests require clang or BLOOD_CC=/path/to/clang.")
+    }
+    let index_healthy = stats.std_count > 0 && stats.pkg_count > 0
+    if !index_healthy {
+        hints.push("Index looks incomplete; run `blood-mcp reindex`.")
+    }
+    let skill_md = std.path.join(info.skill_dir, "SKILL.md")
+    if !(std.sys.Fs.exists(skill_md) ?? false) {
+        hints.push("Bundled SKILL.md not found under toolchain share/skill.")
+    }
+    DoctorReport {
+        ok: index_healthy,
+        blood_mcp_version: "0.7.0",
+        blood_version: info.version_line.clone(),
+        blood_bin: info.blood_bin.clone(),
+        root_dir: info.root_dir.clone(),
+        skill_dir: info.skill_dir.clone(),
+        index_db_path: info.index_db_path.clone(),
+        index_healthy,
+        std_count: stats.std_count,
+        pkg_count: stats.pkg_count,
+        diag_count: stats.diag_count,
+        example_count: stats.example_count,
+        blood_cc_set,
+        clang_path,
+        native_ready,
+        hints,
     }
 }

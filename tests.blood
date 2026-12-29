@@ -353,3 +353,68 @@ test "format_symbols_compact produces concise one-line output" {
     let out = format_symbols_compact(recs.view_of())
     assert out == "fn std.a() -> u64\nfn std.b() -> str"
 }
+
+test "split_search_tokens and multi-token search_symbols match across name and signature" {
+    let toks = split_search_tokens("  JSON   decode  blood  json  ")
+    assert toks.len() == 3
+    assert toks[0] == "json"
+    assert toks[1] == "decode"
+    assert toks[2] == "blood"
+    let rec = parse_sig_line("std", "fn std.json.decode<T: std.Json>(text: str) -> T fails { std.json.Bad }") ?? return
+    assert score_symbol(rec, SearchQuery { query: "json decode" }) >= 600
+    assert score_symbol(rec, SearchQuery { query: "decode malformed" }) == 0
+
+    provide { std.sys.Host } {
+        let td = std.r#test.TempDir.with_prefix("blood_mcp_mt_")?
+        defer std.r#test.TempDir.close(move td)?
+        let root = td.path()
+        let skill_dir = std.path.join(std.path.join(root, "share"), "skill")
+        let cache_dir = std.path.join(root, "cache")
+        std.sys.Fs.make_dir_all(skill_dir)?
+        std.sys.write_text(
+            std.path.join(skill_dir, "std.sig"),
+            "fn std.json.decode(text: str) -> str fails { Bad }\nfn std.sys.Fs.read_text(p: str) -> str needs { std.sys.Fs } fails { std.Malformed }\n",
+        )?
+        let info = ToolchainInfo {
+            version_line: "blood 0.0.25 (mt)",
+            version_key: "blood_0.0.25_mt",
+            blood_bin: "blood",
+            root_dir: root.clone(),
+            skill_dir,
+            migrations_dir: std.path.join(std.path.join(root, "share"), "migrations"),
+            cache_dir: cache_dir.clone(),
+            index_db_path: std.path.join(cache_dir, "index.db"),
+        }
+        let _ = rebuild_index(info)?
+        let hits = search_symbols(info.index_db_path, SearchQuery { query: "json decode", limit: 10 })?
+        assert hits.len() == 1
+        assert hits[0].name == "std.json.decode"
+        let cross = search_symbols(info.index_db_path, SearchQuery { query: "fs read_text malformed", limit: 10 })?
+        assert cross.len() == 1
+        assert cross[0].name == "std.sys.Fs.read_text"
+    }
+}
+
+test "parse_lint_json parses structured findings and omits raw JSON by default" {
+    let sample = r#"{"schema_version":1,"count":1,"errors":0,"warnings":0,"advice":1,"findings":[{"rule":"silent_try_discard","tier":"correctness","severity":"advice","span":{"file":"main.blood","line":3,"col":13},"message":"discarded try result","suggestion":"propagate with ?"}]}"#
+    let lr = parse_lint_json(sample, 0, "", false)
+    assert lr.ok
+    assert lr.advice == 1
+    assert lr.errors == 0
+    assert lr.findings.len() == 1
+    assert lr.findings[0].rule == "silent_try_discard"
+    assert lr.findings[0].file == "main.blood"
+    assert lr.findings[0].line == 3
+    assert lr.findings[0].col == 13
+    assert lr.findings[0].suggestion == "propagate with ?"
+    assert lr.raw_json == ""
+    let lr_raw = parse_lint_json(sample, 0, "", true)
+    assert !lr_raw.raw_json.is_empty()
+}
+
+test "parse_lint_json keeps raw fallback when lint fails without parsed findings" {
+    let lr = parse_lint_json("", 2, "fatal compiler failure", false)
+    assert !lr.ok
+    assert lr.exit_code == 2
+    assert lr.raw_json == "fatal compiler failure"
+}

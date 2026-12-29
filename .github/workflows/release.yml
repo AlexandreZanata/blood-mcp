@@ -10,39 +10,79 @@ permissions:
   contents: write
 
 jobs:
-  linux-x86_64:
-    runs-on: ubuntu-latest
+  build:
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x86_64
+            install_clang: true
+          - os: ubuntu-24.04-arm
+            target: linux-arm64
+            install_clang: true
+          - os: macos-latest
+            target: macos-arm64
+            install_clang: false
     env:
       BLOOD_TOOLCHAIN_AUTO: "1"
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Clang and Blood
+      - name: Install Clang (Linux)
+        if: matrix.install_clang
         run: |
           sudo apt-get update
           sudo apt-get install -y clang lld
+
+      - name: Install Blood
+        run: |
           curl -fsSL https://blood-lang.org/install.sh | sh
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Verify, build, and validate release binary
         run: |
+          BIN="blood-mcp-${{ matrix.target }}"
           blood --version
           blood pkg update
           blood check
           blood test
           blood lint
-          blood build --release -o ./blood-mcp-linux-x86_64
-          ./blood-mcp-linux-x86_64 --version
-          python3 scripts/validate_product.py ./blood-mcp-linux-x86_64
-          sha256sum blood-mcp-linux-x86_64 > blood-mcp-linux-x86_64.sha256
-          cat blood-mcp-linux-x86_64.sha256
+          blood build --release -o "./$BIN"
+          "./$BIN" --version
+          "./$BIN" doctor
+          python3 scripts/validate_product.py "./$BIN"
+          python3 -c 'import hashlib, pathlib, sys; p = pathlib.Path(sys.argv[1]); h = hashlib.sha256(p.read_bytes()).hexdigest(); pathlib.Path(f"{p}.sha256").write_text(f"{h}  {p.name}\n"); print(f"{h}  {p.name}")' "$BIN"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: blood-mcp-${{ matrix.target }}
+          path: |
+            blood-mcp-${{ matrix.target }}
+            blood-mcp-${{ matrix.target }}.sha256
+          if-no-files-found: error
+
+  publish:
+    name: publish release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: List release assets
+        run: ls -lh dist
 
       - name: Attach release assets
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: |
-            blood-mcp-linux-x86_64
-            blood-mcp-linux-x86_64.sha256
+          files: dist/*

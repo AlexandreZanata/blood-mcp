@@ -302,9 +302,36 @@ pub fn parse_errors_md(content: str) -> Vec<DiagRef> {
     out
 }
 
+/// Splits a symbol search query on ASCII whitespace into at most 8 unique lowercase tokens.
+/// Unlike `tokenize_query`, preserves words like `blood` and `use` and punctuation like `%`, `_`, `.`.
+pub fn split_search_tokens(query: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let seen: Set<str> = Set.new()
+    let lc = ascii_lower(trim_ascii(query))
+    let n = lc.len()
+    let i = 0u64
+    while i < n && out.len() < 8 {
+        while i < n && is_ascii_ws(lc.byte(i)) {
+            i = i + 1
+        }
+        let start = i
+        while i < n && !is_ascii_ws(lc.byte(i)) {
+            i = i + 1
+        }
+        if i > start {
+            let tok = lc[start..i].clone()
+            if !seen.contains(tok) {
+                seen.insert(tok.clone())
+                out.push(move tok)
+            }
+        }
+    }
+    out
+}
+
 /// Computes a deterministic relevance score for a candidate symbol (higher is better; 0 = no match).
 pub fn score_symbol(rec: SigRecord, q: SearchQuery) -> u64 {
-    let query_lc = ascii_lower(q.query)
+    let query_lc = ascii_lower(trim_ascii(q.query))
     let needs_lc = ascii_lower(q.needs)
     let fails_lc = ascii_lower(q.fails)
     let pkg_lc = ascii_lower(q.pkg)
@@ -339,19 +366,46 @@ pub fn score_symbol(rec: SigRecord, q: SearchQuery) -> u64 {
     if leaf_lc == query_lc {
         return 900
     }
-    if name_lc.starts_with(query_lc) {
-        return 750
+    let tokens = split_search_tokens(query_lc)
+    if tokens.len() <= 1 {
+        let tok = if tokens.is_empty() { query_lc } else { tokens[0].clone() }
+        if name_lc.starts_with(tok) {
+            return 750
+        }
+        if leaf_lc.starts_with(tok) {
+            return 700
+        }
+        if name_lc.contains(tok) {
+            return 500
+        }
+        if sig_lc.contains(tok) {
+            return 250
+        }
+        return 0
     }
-    if leaf_lc.starts_with(query_lc) {
-        return 700
+    let all_in_name = true
+    let any_in_leaf = false
+    for tok in tokens {
+        let in_name = name_lc.contains(tok)
+        let in_leaf = leaf_lc.contains(tok)
+        let in_sig = sig_lc.contains(tok)
+        if !in_name && !in_leaf && !in_sig {
+            return 0
+        }
+        if !in_name {
+            all_in_name = false
+        }
+        if in_leaf {
+            any_in_leaf = true
+        }
     }
-    if name_lc.contains(query_lc) {
-        return 500
+    if all_in_name {
+        return 600
     }
-    if sig_lc.contains(query_lc) {
-        return 250
+    if any_in_leaf {
+        return 450
     }
-    0
+    300
 }
 
 priv fn slice_contains_str(items: [str], needle: str) -> bool {

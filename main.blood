@@ -7,7 +7,7 @@ pub struct Cli {
     cache_dir: Option<str>,
     @cli.Command(long: "version", short: "V", help: "Print blood-mcp and detected Blood toolchain versions")
     show_version: bool,
-    @cli.Command(positional: true, help: "Subcommand: serve (default), reindex, info, or search <query>")
+    @cli.Command(positional: true, help: "Subcommand: serve (default), doctor, reindex, info, or search <query>")
     args: Vec<str>,
 }
 
@@ -36,7 +36,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     }
 
     if parsed.show_version {
-        return write_stdout("blood-mcp 0.6.0 (${info.version_line})\n")
+        return write_stdout("blood-mcp 0.7.0 (${info.version_line})\n")
     }
 
     let sub = if parsed.args.is_empty() { "serve" } else { parsed.args[0].clone() }
@@ -61,6 +61,12 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     if sub == "info" {
         let payload = ServerInfoPayload { toolchain: info, index: stats }
         return write_stdout("${std.json.encode(payload)}\n")
+    }
+
+    if sub == "doctor" {
+        let report = run_doctor(info, stats)
+        let rc = write_stdout("${std.json.encode(report)}\n")
+        return if rc != 0 { rc } else if report.ok { 0 } else { 1 }
     }
 
     if sub == "search" {
@@ -97,6 +103,6 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
         return 0
     }
 
-    std.sys.Stdio.eprintln("blood-mcp: unknown command '$sub' (expected: serve, reindex, info, or search)")
+    std.sys.Stdio.eprintln("blood-mcp: unknown command '$sub' (expected: serve, doctor, reindex, info, or search)")
     2
 }
