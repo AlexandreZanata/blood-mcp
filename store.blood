@@ -8,6 +8,7 @@ pub struct IndexStats {
     pub std_count: u64,
     pub pkg_count: u64,
     pub diag_count: u64,
+    pub example_count: u64,
     pub rebuilt: bool,
 }
 
@@ -75,6 +76,10 @@ CREATE TABLE IF NOT EXISTS diagnostics (
     raised_when TEXT NOT NULL,
     fix TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS examples (
+    rel_path TEXT PRIMARY KEY,
+    content TEXT NOT NULL
+);
 "
     let _ = try { db.exec(ddl)? } catch {
         e => fail map_db_err("init_schema", e),
@@ -105,12 +110,14 @@ pub fn load_existing_stats(info: ToolchainInfo) -> Option<IndexStats> needs { st
         let std_s = read_meta(mut db, "std_count")? ?? "0"
         let pkg_s = read_meta(mut db, "pkg_count")? ?? "0"
         let diag_s = read_meta(mut db, "diag_count")? ?? "0"
+        let ex_s = read_meta(mut db, "example_count")? ?? return .None
         IndexStats {
             blood_version: ver,
             index_db_path: info.index_db_path.clone(),
             std_count: std.num.parse_u64(std_s) ?? 0,
             pkg_count: std.num.parse_u64(pkg_s) ?? 0,
             diag_count: std.num.parse_u64(diag_s) ?? 0,
+            example_count: std.num.parse_u64(ex_s) ?? 0,
             rebuilt: false,
         }
     }
@@ -120,7 +127,37 @@ pub fn load_existing_stats(info: ToolchainInfo) -> Option<IndexStats> needs { st
     }
 }
 
-/// Rebuilds the SQLite index from the installed toolchain's `std.sig`, `pkg.sig`, and `errors.md`.
+priv fn load_example_entries(skill_dir: str) -> Vec<(str, str)> needs { std.sys.Fs } {
+    let ex_dir = std.path.join(skill_dir, "examples")
+    let out: Vec<(str, str)> = []
+    let entries = std.sys.Fs.list(ex_dir) ?? return out
+    for entry in entries {
+        if entry.name.ends_with(".blood") {
+            let full = std.path.join(ex_dir, entry.name)
+            let maybe_text: Option<str> = try std.sys.Fs.read_text(full)
+            if maybe_text is .Some(text) {
+                out.push((entry.name.clone(), move text))
+            }
+        } else if entry.kind is .Dir {
+            let sub = std.path.join(ex_dir, entry.name)
+            if (try std.sys.Fs.list(sub)) is .Ok(sub_entries) {
+                for se in sub_entries {
+                    if se.name.ends_with(".blood") {
+                        let full = std.path.join(sub, se.name)
+                        let maybe_text: Option<str> = try std.sys.Fs.read_text(full)
+                        if maybe_text is .Some(text) {
+                            out.push(("${entry.name}/${se.name}", move text))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out.sort_by { a, b => a.0.cmp(b.0) }
+    out
+}
+
+/// Rebuilds the SQLite index from `std.sig`, `pkg.sig`, `errors.md`, and bundled `examples/`.
 pub fn rebuild_index(info: ToolchainInfo) -> IndexStats needs { std.sys.Fs } fails { StoreError } {
     ensure_cache_dir(info.cache_dir)?
     let std_path = std.path.join(info.skill_dir, "std.sig")
@@ -138,10 +175,12 @@ pub fn rebuild_index(info: ToolchainInfo) -> IndexStats needs { std.sys.Fs } fai
     } else {
         []
     }
+    let example_recs = load_example_entries(info.skill_dir)
 
     let std_count = std_recs.len()
     let pkg_count = pkg_recs.len()
     let diag_count = diag_recs.len()
+    let example_count = example_recs.len()
 
     let db = try { bsqlite.Database.open_rw(info.index_db_path)? } catch {
         e => fail map_db_err("open_rw", e),
@@ -151,7 +190,7 @@ pub fn rebuild_index(info: ToolchainInfo) -> IndexStats needs { std.sys.Fs } fai
 
     try {
         db.transaction { mut tx =>
-            let _ = try { tx.exec("DELETE FROM symbols; DELETE FROM diagnostics; DELETE FROM meta;")? } catch {
+            let _ = try { tx.exec("DELETE FROM symbols; DELETE FROM diagnostics; DELETE FROM examples; DELETE FROM meta;")? } catch {
                 e => fail map_db_err("clear", e),
             }
             for rec in std_recs {
@@ -218,6 +257,19 @@ pub fn rebuild_index(info: ToolchainInfo) -> IndexStats needs { std.sys.Fs } fai
                     e => fail map_db_err("insert_diag", e),
                 }
             }
+            for ex in example_recs {
+                let _ = try {
+                    tx.exec_params(
+                        "INSERT INTO examples (rel_path, content) VALUES (?, ?)",
+                        [
+                            bsqlite.OwnedVal.text(ex.0),
+                            bsqlite.OwnedVal.text(ex.1),
+                        ],
+                    )?
+                } catch {
+                    e => fail map_db_err("insert_example", e),
+                }
+            }
             let _ = try {
                 tx.exec_params(
                     "INSERT INTO meta (key, value) VALUES (?, ?)",
@@ -250,6 +302,14 @@ pub fn rebuild_index(info: ToolchainInfo) -> IndexStats needs { std.sys.Fs } fai
             } catch {
                 e => fail map_db_err("insert_meta", e),
             }
+            let _ = try {
+                tx.exec_params(
+                    "INSERT INTO meta (key, value) VALUES (?, ?)",
+                    [bsqlite.OwnedVal.text("example_count"), bsqlite.OwnedVal.text("$example_count")],
+                )?
+            } catch {
+                e => fail map_db_err("insert_meta", e),
+            }
         }?
     } catch {
         StoreError { message } => fail StoreError { message },
@@ -262,6 +322,7 @@ pub fn rebuild_index(info: ToolchainInfo) -> IndexStats needs { std.sys.Fs } fai
         std_count,
         pkg_count,
         diag_count,
+        example_count,
         rebuilt: true,
     }
 }
@@ -444,6 +505,62 @@ pub fn all_diagnostic_codes(db_path: str) -> Vec<str> needs { std.sys.Fs } fails
     let out: Vec<str> = []
     for r in 0..rs.len() {
         out.push(cell_str(rs, r, 0))
+    }
+    out
+}
+
+/// Lists all indexed bundled example relative paths.
+pub fn list_indexed_examples(db_path: str) -> Vec<str> needs { std.sys.Fs } fails { StoreError } {
+    let db = try { bsqlite.Database.open(db_path)? } catch {
+        e => fail map_db_err("open", e),
+    }
+    defer db.close()
+    let rs = try { db.query("SELECT rel_path FROM examples ORDER BY rel_path")? } catch {
+        e => fail map_db_err("list_indexed_examples", e),
+    }
+    let out: Vec<str> = []
+    for r in 0..rs.len() {
+        out.push(cell_str(rs, r, 0))
+    }
+    out
+}
+
+/// Searches indexed bundled example filenames and full contents using multi-word token scoring.
+pub fn search_examples(db_path: str, query: str, limit: u64) -> Vec<ExampleHit> needs { std.sys.Fs } fails { StoreError } {
+    let tokens = tokenize_query(query)
+    if tokens.is_empty() {
+        return []
+    }
+    let max_rows = std.num.clamp(limit, 1u64, 50u64)
+    let db = try { bsqlite.Database.open(db_path)? } catch {
+        e => fail map_db_err("open", e),
+    }
+    defer db.close()
+    let rs = try { db.query("SELECT rel_path, content FROM examples ORDER BY rel_path")? } catch {
+        e => fail map_db_err("search_examples", e),
+    }
+    let hits: Vec<ExampleHit> = []
+    let tok_view = tokens.view_of()
+    for r in 0..rs.len() {
+        let rel_path = cell_str(rs, r, 0)
+        let content = cell_str(rs, r, 1)
+        if score_example_hit(rel_path, content, tok_view) is .Some(hit) {
+            hits.push(move hit)
+        }
+    }
+    hits.sort_by { a, b =>
+        if a.score > b.score {
+            .Less
+        } else if a.score < b.score {
+            .Greater
+        } else {
+            a.path.cmp(b.path)
+        }
+    }
+    let out: Vec<ExampleHit> = []
+    let take = std.num.min(max_rows, hits.len())
+    for i in 0..take {
+        out.push(hits[i].clone())
     }
     out
 }

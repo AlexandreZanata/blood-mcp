@@ -4,7 +4,7 @@
 
 Pre-alpha languages move fast: `blood 0.0.25` today, breaking changes next week. AI coding agents (OpenCode, Claude Code, Codex, Cursor) routinely hallucinate old syntax, wrong `needs`/`fails` effect rows, or removed stdlib functions.
 
-`blood-mcp` runs **100% offline** (explicitly **no `.Net` capability** in `package.blood`), automatically indexes the exact `std.sig`, `pkg.sig`, `examples/`, and `references/errors.md` shipped with the Blood compiler on your machine into a local SQLite database (`bsqlite`), and exposes them — plus live `blood check`, `blood lint`, `blood map`, `blood show`, and `blood guide` bridges — over **MCP stdio**.
+`blood-mcp` runs **100% offline** (explicitly **no `.Net` capability** in `package.blood`), automatically indexes the exact `std.sig`, `pkg.sig`, `examples/`, and `references/errors.md` shipped with the Blood compiler on your machine into a local SQLite database (`bsqlite`), and exposes them — plus live `blood check`, `blood lint`, `blood test`, `blood verify`, `blood map`, `blood show`, and compact `blood guide` bridges — over **MCP stdio**.
 
 ## Why Blood?
 
@@ -20,12 +20,13 @@ Pre-alpha languages move fast: `blood 0.0.25` today, breaking changes next week.
 | `blood_info` | Installed compiler version, toolchain paths, and SQLite index counts. |
 | `blood_search_symbols` | Global SQL-ranked, effect-aware search over all indexed `std.sig` + `pkg.sig` rows (no pre-ranking truncation; filter by `scope`, `kind`, `pkg`, `needs`, `fails`, `limit`). |
 | `blood_get_symbol` | Exact indexed signatures for a symbol, plus optional `blood show --sig` in a project directory. |
-| `blood_guide` | Live `blood --json guide <topic>` output straight from the installed compiler. |
-| `blood_examples` | List, filter, or read bundled `share/skill/examples/*.blood` files. |
+| `blood_guide` | Compact plain-text/Markdown `blood guide <topic>` output directly from the installed compiler; supports `section` (`## ` heading filter), `max_chars` (UTF-8 safe), and optional `format="json"`. |
+| `blood_examples` | Search bundled `share/skill/examples/*.blood` by **both filename and full source content** (multi-word queries with snippets from `bsqlite`), list all, or read one via `name`. |
 | `blood_diagnostics_ref` | Look up checker diagnostic codes (e.g. `view_escapes`, `service_wiring`, `moved_read_param`). |
-| `blood_check` | Run `blood --json check` on a project and enrich diagnostics with `errors.md` fix hints. |
-| `blood_lint` | Run `blood --json lint` (optional `--dead`) on a project. |
-| `blood_test` | Run `blood --json test` with optional `targets`, `filter` (`-k`), `exact`, `tags`, `skip_tags`, `fail_fast`, `list_only`, `engine` (`auto`/`vm`/`native`), `seed`, and `replay`, returning structured counts and refusals. |
+| `blood_check` | Prefer over shell: run `blood --json check` and auto-attach matching `Raised when` / `Fix` hints from `errors.md`. |
+| `blood_lint` | Prefer over shell: run `blood --json lint` (optional `--dead`) and return structured findings. |
+| `blood_test` | Prefer over shell: run `blood --json test` (`targets`, `filter`, `exact`, `tags`, `skip_tags`, `fail_fast`, `list_only`, `engine`, `seed`, `replay`) returning structured counts and refusals. |
+| `blood_verify` | One-call verification: runs enriched `blood check`, `blood test` (skipped if check fails), and `blood lint`, returning one compact structured verdict. |
 | `blood_project_map` | Run `blood --json map` (`--sig`, `--deps`, `--hotspots`, `--smells`, `--outline`). |
 | `blood_reindex` | Rebuild the local SQLite index (handy right after `blood update`). |
 
@@ -107,9 +108,10 @@ command = "/path/to/blood-mcp"
 | `BLOOD_TOOLCHAIN_DIR` | Override the toolchain root directory (must contain `share/skill/std.sig`). |
 | `BLOOD_MCP_CACHE` | Override where `index-*.db` SQLite files are stored (defaults to `$XDG_CACHE_HOME/blood-mcp` or `~/.cache/blood-mcp`). |
 
-## Case Study
+## Case Studies
 
-See [case-studies/deepseek-v4.1-flash-validation/REPORT.md](case-studies/deepseek-v4.1-flash-validation/REPORT.md) for a monitored A/B run (`opencode v2.5.1` + `opencode-go/deepseek-v4.1-flash`, `blood-mcp` OFF vs ON) measuring wall time, CPU, continuous 50 ms process-tree RSS, tokens, and tool calls — including honest trade-offs and v0.3 takeaways.
+* **v0.2 baseline (`blood-mcp` OFF vs ON):** [case-studies/deepseek-v4.1-flash-validation/REPORT.md](case-studies/deepseek-v4.1-flash-validation/REPORT.md) — `opencode v2.5.1` + `opencode-go/deepseek-v4.1-flash` (`15.16 MB` MCP RSS, −50% shell calls, −32% peak tree RSS).
+* **v0.3 `/tmp`-isolated follow-up:** [case-studies/deepseek-v4.1-flash-validation/REPORT_V03.md](case-studies/deepseek-v4.1-flash-validation/REPORT_V03.md) — validates `blood_examples` content search, compact `blood_guide`, and `blood_verify` (`15.70 MB` MCP RSS, **6 vs 25 shell calls [−76%]**, zero `blood-lint.json` suppressions).
 
 ## Status
 

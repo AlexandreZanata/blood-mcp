@@ -388,3 +388,183 @@ pub fn extract_diag_codes(message: str, known_codes: [str]) -> Vec<str> {
     }
     out
 }
+
+@derive(std.Eq, std.Show, std.Json)
+pub struct ExampleHit {
+    pub path: str,
+    pub score: u64,
+    pub snippet: str,
+}
+
+priv fn is_example_tok_byte(b: u8) -> bool {
+    (b >= 97u8 && b <= 122u8)
+        || (b >= 65u8 && b <= 90u8)
+        || (b >= 48u8 && b <= 57u8)
+        || b == 95u8
+        || b == 46u8
+}
+
+priv fn is_filler_token(tok: str) -> bool {
+    tok == "example" || tok == "examples" || tok == "blood" || tok == "how" || tok == "use"
+}
+
+/// Splits a free-text query into lowercase deduplicated search tokens.
+pub fn tokenize_query(query: str) -> Vec<str> {
+    let raw: Vec<str> = []
+    let seen: Set<str> = Set.new()
+    let lc = ascii_lower(query)
+    let n = lc.len()
+    let i = 0u64
+    while i < n {
+        if is_example_tok_byte(lc.byte(i)) {
+            let start = i
+            while i < n && is_example_tok_byte(lc.byte(i)) {
+                i = i + 1
+            }
+            let tok = trim_edge_dots(lc[start..i].clone())
+            if tok.len() >= 2 && !seen.contains(tok) {
+                seen.insert(tok.clone())
+                raw.push(move tok)
+            }
+        } else {
+            i = i + 1
+        }
+    }
+    let filtered: Vec<str> = []
+    for tok in raw {
+        if !is_filler_token(tok) {
+            filtered.push(tok.clone())
+        }
+    }
+    if filtered.is_empty() { raw } else { filtered }
+}
+
+priv fn trim_edge_dots(s: str) -> str {
+    let start = 0u64
+    let end = s.len()
+    while start < end && s.byte(start) == 46u8 {
+        start = start + 1
+    }
+    while end > start && s.byte(end - 1) == 46u8 {
+        end = end - 1
+    }
+    if start == 0 && end == s.len() { s.clone() } else { s[start..end].clone() }
+}
+
+/// Scores a bundled example file against tokenized query terms and builds a compact snippet.
+pub fn score_example_hit(rel_path: str, content: str, tokens: [str]) -> Option<ExampleHit> {
+    if tokens.len() == 0 {
+        return .None
+    }
+    let path_lc = ascii_lower(rel_path)
+    let content_lc = ascii_lower(content)
+    let score = 0u64
+    let matched_any = false
+    for tok in tokens {
+        let in_path = path_lc.contains(tok)
+        let in_body = content_lc.contains(tok)
+        if in_path {
+            score = score + 3
+            matched_any = true
+        }
+        if in_body {
+            score = score + 1
+            matched_any = true
+        }
+    }
+    if !matched_any {
+        return .None
+    }
+    let lines = content.lines()
+    let best_idx: Option<u64> = .None
+    let best_hits = 0u64
+    for idx in 0..lines.len() {
+        let l_lc = ascii_lower(lines[idx])
+        let hits = 0u64
+        for tok in tokens {
+            if l_lc.contains(tok) {
+                hits = hits + 1
+            }
+        }
+        if hits > best_hits {
+            best_hits = hits
+            best_idx = .Some(idx)
+        }
+    }
+    let snippet_buf = std.bytes.Bytes.new()
+    if best_idx is .Some(center) {
+        let from = if center > 0 { center - 1 } else { 0 }
+        let to = std.num.min(lines.len(), center + 3)
+        for li in from..to {
+            if li > from {
+                snippet_buf.push_byte(10u8)
+            }
+            snippet_buf.push_str("${li + 1}: ${lines[li]}")
+        }
+    } else if lines.len() > 0 {
+        let to = std.num.min(lines.len(), 3)
+        for li in 0..to {
+            if li > 0 {
+                snippet_buf.push_byte(10u8)
+            }
+            snippet_buf.push_str("${li + 1}: ${lines[li]}")
+        }
+    }
+    let snippet = truncate_utf8_safe((try snippet_buf.to_str()).unwrap_or(""), 360, " ...")
+    .Some(ExampleHit { path: rel_path.clone(), score, snippet })
+}
+
+/// Extracts matching `## ` Markdown sections from a `blood guide` document.
+/// When no heading matches, returns the list of available headings so the caller can narrow cleanly.
+pub fn extract_guide_section(text: str, section_query: str) -> str {
+    let q_lc = ascii_lower(trim_ascii(section_query))
+    if q_lc.is_empty() {
+        return text.clone()
+    }
+    let lines = text.lines()
+    let headings: Vec<str> = []
+    let matched_buf = std.bytes.Bytes.new()
+    let in_match = false
+    let found_any = false
+    for line in lines {
+        if line.starts_with("## ") {
+            let title = trim_ascii(line[3..line.len()].clone())
+            headings.push(title.clone())
+            in_match = ascii_lower(title).contains(q_lc)
+            if in_match {
+                if found_any {
+                    matched_buf.push_str("\n\n")
+                }
+                found_any = true
+            }
+        }
+        if in_match {
+            matched_buf.push_str(line)
+            matched_buf.push_byte(10u8)
+        }
+    }
+    if found_any {
+        return trim_ascii((try matched_buf.to_str()).unwrap_or(""))
+    }
+    let list_buf = std.bytes.Bytes.new()
+    list_buf.push_str("No section matched '$section_query'. Available sections:\n")
+    if headings.is_empty() {
+        list_buf.push_str("(this topic has no `## ` headings; omit `section` to read full text)")
+    } else {
+        for h in headings {
+            list_buf.push_str("- $h\n")
+        }
+    }
+    trim_ascii((try list_buf.to_str()).unwrap_or(""))
+}
+
+/// Truncates `text` to at most `max_bytes` on a valid UTF-8 character boundary.
+pub fn truncate_utf8_safe(text: str, max_bytes: u64, suffix: str) -> str {
+    if max_bytes == 0 || text.len() <= max_bytes {
+        return text.clone()
+    }
+    let cut = text.floor_char_boundary(max_bytes)
+    let out = text[0..cut].clone()
+    out.push(suffix)
+    out
+}

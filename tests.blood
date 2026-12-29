@@ -181,3 +181,73 @@ test "sql ranking finds exact leaf beyond 500 matching rows" {
         assert hits[0].name == "zzz.exact.new"
     }
 }
+
+test "tokenize_query and score_example_hit support multi-word content search" {
+    let toks = tokenize_query("json encode derive std.Json example")
+    assert toks.len() == 4
+    let body = "namespace demo\n@derive(std.Json)\npub struct Item { id: u64 }\npub fn out(x: Item) -> str { std.json.encode(x) }\n"
+    let .Some(hit) = score_example_hit("serde.blood", body, toks.view_of()) else {
+        std.test.fail_msg("expected example hit")
+        return
+    }
+    assert hit.score >= 3
+    assert hit.snippet.contains("std.Json")
+    assert score_example_hit("other.blood", "fn noop() {}", toks.view_of()) is .None
+}
+
+test "extract_guide_section returns matching heading or heading list" {
+    let doc = "# Title\n\n## Alpha\nline one\n\n## Beta\nline two\n"
+    let sec = extract_guide_section(doc, "beta")
+    assert sec.contains("## Beta")
+    assert sec.contains("line two")
+    assert !sec.contains("line one")
+    let miss = extract_guide_section(doc, "gamma")
+    assert miss.contains("No section matched")
+    assert miss.contains("- Alpha")
+    assert miss.contains("- Beta")
+}
+
+test "truncate_utf8_safe never splits multibyte UTF-8 characters" {
+    let txt = "hello — world"
+    let cut = truncate_utf8_safe(txt, 8, "...")
+    assert cut.ends_with("...")
+    assert cut.starts_with("hello ")
+}
+
+test "examples table indexes files and serves ranked content search" {
+    provide { std.sys.Host } {
+        let td = std.r#test.TempDir.with_prefix("blood_mcp_ex_")?
+        defer std.r#test.TempDir.close(move td)?
+        let root = td.path()
+        let skill_dir = std.path.join(std.path.join(root, "share"), "skill")
+        let ex_dir = std.path.join(skill_dir, "examples")
+        let cache_dir = std.path.join(root, "cache")
+        std.sys.Fs.make_dir_all(ex_dir)?
+        std.sys.write_text(std.path.join(skill_dir, "std.sig"), "# std\n")?
+        std.sys.write_text(
+            std.path.join(ex_dir, "memfs.blood"),
+            "test \"memfs\" { provide { std.sys.MemFs } { std.sys.write_text(\"/a\", \"hi\")? } }\n",
+        )?
+        std.sys.write_text(
+            std.path.join(ex_dir, "json_demo.blood"),
+            "@derive(std.Json)\npub struct Note { msg: str }\n",
+        )?
+        let info = ToolchainInfo {
+            version_line: "blood 0.0.25 (ex)",
+            version_key: "blood_0.0.25_ex",
+            blood_bin: "blood",
+            root_dir: root.clone(),
+            skill_dir,
+            migrations_dir: std.path.join(std.path.join(root, "share"), "migrations"),
+            cache_dir: cache_dir.clone(),
+            index_db_path: std.path.join(cache_dir, "index.db"),
+        }
+        let stats = rebuild_index(info)?
+        assert stats.example_count == 2
+        let list = list_indexed_examples(info.index_db_path)?
+        assert list.len() == 2
+        let hits = search_examples(info.index_db_path, "json derive Note example", 5)?
+        assert hits.len() >= 1
+        assert hits[0].path == "json_demo.blood"
+    }
+}

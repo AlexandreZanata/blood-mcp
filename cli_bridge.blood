@@ -337,6 +337,103 @@ pub fn run_tests_structured(
     parse_test_json(res.stdout, res.exit_code, res.stderr)
 }
 
+@derive(std.Eq, std.Show, std.Json)
+pub struct VerifyArgs {
+    pub project_dir: str,
+    pub targets: Vec<str> = [],
+    pub filter: str = "",
+    pub engine: str = "auto",
+    pub dead: bool = false,
+}
+
+@derive(std.Eq, std.Show, std.Json)
+pub struct VerifyResult {
+    pub ok: bool,
+    pub check: EnrichedCheck,
+    pub test_result: TestRunResult,
+    pub lint_ok: bool,
+    pub lint_errors: u64,
+    pub lint_warnings: u64,
+    pub lint_advice: u64,
+    pub lint_raw_json: str,
+}
+
+/// Runs `blood check` (with `errors.md` fix hints), `blood test`, and `blood lint` in one call.
+pub fn run_verify_all(
+    info: ToolchainInfo,
+    args: VerifyArgs,
+) -> VerifyResult needs { std.sys.Fs, std.sys.Process } fails { BridgeError } {
+    let chk = run_check_enriched(info, args.project_dir, args.targets)?
+    let test_res = if chk.ok {
+        run_tests_structured(
+            info,
+            TestRunArgs {
+                project_dir: args.project_dir.clone(),
+                targets: args.targets.clone(),
+                filter: args.filter.clone(),
+                engine: args.engine.clone(),
+            },
+        )?
+    } else {
+        TestRunResult {
+            ok: false,
+            exit_code: 0,
+            listing: false,
+            requested_engine: args.engine.clone(),
+            listed: 0,
+            picked: 0,
+            executed: 0,
+            cached: 0,
+            passed: 0,
+            failed: 0,
+            skipped: 0,
+            refused: 0,
+            omitted: 0,
+            refusals: [],
+            raw_json: "{\"skipped_due_to\":\"check_failed\"}",
+        }
+    }
+
+    let lint_args: Vec<str> = ["--json", "lint"]
+    if args.dead {
+        lint_args.push("--dead")
+    }
+    for t in args.targets {
+        if !trim_ascii(t).is_empty() {
+            lint_args.push(t.clone())
+        }
+    }
+    let lint_out = run_blood_cli(info, args.project_dir, lint_args, 60)?
+    let lint_raw = trim_ascii(if !trim_ascii(lint_out.stdout).is_empty() { lint_out.stdout } else { lint_out.stderr })
+    let lint_errors = 0u64
+    let lint_warnings = 0u64
+    let lint_advice = 0u64
+    if !lint_raw.is_empty() {
+        let lb = std.bytes.of_str(lint_raw)
+        let cur = std.json.Cursor.new(lb.view_of())
+        if (try cur.opt_u64("errors")) is .Ok(.Some(v)) {
+            lint_errors = v
+        }
+        if (try cur.opt_u64("warnings")) is .Ok(.Some(v)) {
+            lint_warnings = v
+        }
+        if (try cur.opt_u64("advice")) is .Ok(.Some(v)) {
+            lint_advice = v
+        }
+    }
+    let lint_ok = lint_out.ok && lint_errors == 0
+    VerifyResult {
+        ok: chk.ok && test_res.ok && lint_ok,
+        check: chk,
+        test_result: test_res,
+        lint_ok,
+        lint_errors,
+        lint_warnings,
+        lint_advice,
+        lint_raw_json: lint_raw,
+    }
+}
+
 /// Lists bundled example files under `<toolchain>/share/skill/examples`.
 pub fn list_examples(info: ToolchainInfo) -> Vec<str> needs { std.sys.Fs } fails { BridgeError } {
     let ex_dir = std.path.join(info.skill_dir, "examples")
