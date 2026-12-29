@@ -399,7 +399,7 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
 
 
 def main() -> int:
-    bin_path = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_BIN
+    bin_path = (Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_BIN).resolve()
     if not bin_path.exists():
         print(f"error: binary not found: {bin_path}", file=sys.stderr)
         return 1
