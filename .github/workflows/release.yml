@@ -29,7 +29,7 @@ jobs:
     env:
       BLOOD_TOOLCHAIN_AUTO: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
       - name: Install Clang (Linux)
         if: matrix.install_clang
@@ -58,7 +58,7 @@ jobs:
           python3 -c 'import hashlib, pathlib, sys; p = pathlib.Path(sys.argv[1]); h = hashlib.sha256(p.read_bytes()).hexdigest(); pathlib.Path(f"{p}.sha256").write_text(f"{h}  {p.name}\n"); print(f"{h}  {p.name}")' "$BIN"
 
       - name: Upload build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: blood-mcp-${{ matrix.target }}
           path: |
@@ -73,7 +73,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download all release artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8.0.2
         with:
           path: dist
           merge-multiple: true
@@ -82,7 +82,7 @@ jobs:
         run: ls -lh dist
 
       - name: Attach release assets
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3.1.1
         with:
           generate_release_notes: true
           files: dist/*

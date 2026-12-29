@@ -11,7 +11,7 @@ jobs:
     env:
       BLOOD_TOOLCHAIN_AUTO: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
       - name: Install Clang and Blood
         run: |
@@ -31,6 +31,7 @@ jobs:
           blood build --release -o ./blood-mcp
           ./blood-mcp --version
           ./blood-mcp doctor
+          ./blood-mcp config opencode
 
       - name: End-to-end, adversarial, concurrency, and latency validation
         run: python3 scripts/validate_product.py ./blood-mcp

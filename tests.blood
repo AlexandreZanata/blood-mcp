@@ -514,3 +514,15 @@ test "guide_sections table indexes all compiler topics and serves instant query 
         assert topic_md.contains("TempDir")
     }
 }
+
+test "format_client_config emits valid snippets and rejects unknown clients" {
+    let oc = format_client_config("opencode", "/opt/blood-mcp") ?? ""
+    assert oc.contains("\"blood\"") && oc.contains("\"/opt/blood-mcp\"")
+    let cl = format_client_config("claude", "/opt/blood-mcp") ?? ""
+    assert cl.contains("claude mcp add blood -- /opt/blood-mcp")
+    let cx = format_client_config("codex", "/opt/blood-mcp") ?? ""
+    assert cx.contains("[mcp_servers.blood]") && cx.contains("command = \"/opt/blood-mcp\"")
+    let cu = format_client_config("cursor", "/opt/blood-mcp") ?? ""
+    assert cu.contains("\"mcpServers\"")
+    assert format_client_config("bogus_client", "/opt/blood-mcp") is .None
+}

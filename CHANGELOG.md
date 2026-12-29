@@ -2,6 +2,18 @@
 
 All notable changes to `blood-mcp` are documented here.
 
+## [1.0.0] - 2026-12-29
+
+### Added
+- **`blood-mcp config [client] [bin_path]`** CLI subcommand emitting ready-to-paste snippets for `opencode`, `claude`, `codex`, and `cursor` (auto-resolves the binary path via `/proc/self/exe` on Linux, `PATH` lookup fallback elsewhere, or explicit `[bin_path]`).
+- `CONTRIBUTING.md` (core zero-`.Net` / zero-lint invariants and verification commands) and `SECURITY.md` (offline threat model and advisory reporting).
+- `format_client_config` unit test (**26/26 passed**, **0 lint findings**) and `config` CLI checks in `scripts/validate_product.py` (plus `blood-mcp config opencode` in CI).
+- `case-studies/validation_v10_tasks.json`: full 3-task `/tmp` validation (`3/3` clean exits, `15/15` tests, `0` lint E/W, **`0` `blood-lint.json`**, `blood-mcp` `16.16–16.26 MB` RSS).
+
+### Fixed
+- `scripts/run_v04_task_suite.py`: reads structured `part.state.metadata.metadata.toolCalls` first so `mcp_blood_calls` is never missed when agents destructure/alias `tools.blood` in JS `execute`.
+- Pinned GitHub Actions to current Node 24-ready releases (`actions/checkout@v7.0.1`, `actions/upload-artifact@v7.0.2`, `actions/download-artifact@v8.0.2`, `softprops/action-gh-release@v3.1.1`).
+
 ## [0.9.0] - 2026-12-29
 
 ### Added

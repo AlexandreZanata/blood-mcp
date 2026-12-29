@@ -232,11 +232,20 @@ def run_task(task_id: str, bin_name: str, base_prompt: str) -> dict[str, Any]:
         if ev.get("type") == "tool_use":
             part = ev.get("part") or {}
             tool_counts[part.get("tool") or "unknown"] += 1
-            raw_in = json.dumps(part.get("state", {}).get("input", {}))
-            for fn in mcp_names:
-                c = raw_in.count(f"tools.blood.{fn}")
-                if c:
-                    mcp_calls[fn] += c
+            meta_calls = (((part.get("state") or {}).get("metadata") or {}).get("metadata") or {}).get("toolCalls") or []
+            if meta_calls:
+                for tc in meta_calls:
+                    tname = str(tc.get("tool") or "")
+                    if tname.startswith("blood."):
+                        tname = tname[len("blood."):]
+                    if tname in mcp_names:
+                        mcp_calls[tname] += 1
+            else:
+                raw_in = json.dumps(part.get("state", {}).get("input", {}))
+                for fn in mcp_names:
+                    c = raw_in.count(f"tools.blood.{fn}")
+                    if c:
+                        mcp_calls[fn] += c
         elif ev.get("type") == "step_finish":
             steps += 1
             tk = (ev.get("part") or {}).get("tokens") or {}

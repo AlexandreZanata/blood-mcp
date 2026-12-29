@@ -221,3 +221,31 @@ Addressing the #1 remaining trace bottleneck (`blood_guide` called 8–10× per 
 | `semver_lite` | **`v0.9.0`** | `0` | 70.51 s | **5.82 s (−63.9%)** | **11** | **1** | n/a** | **496,340** | **16.05 MB** | 7/7 | **0/0/0** | **none** |
 
 *Honest notes:* `*` First `v0.9.0` run triggered a one-time automatic cache rebuild (`v0.8.0` → `v0.9.0` `guide_count` migration), peaking `blood-mcp` at `26.56 MB`; steady-state remained `15.68–16.05 MB`. `**` In `semver_lite` `v0.9.0`, the trace counter reported `0` because the model destructured/aliased `tools.blood` inside JS `execute` (`execute: 12`, `shell: 1`, `blood-mcp` active at `16.05 MB`). `n = 1` variance caused `json_ledger` `v0.9.0` to run 14 shell calls and create `blood-lint.json` despite cutting CPU to `10.38 s`, processes to `14`, and `blood_guide` calls from `10 → 6`. Raw data: [case-studies/validation_v09_tasks.json](case-studies/validation_v09_tasks.json).
+
+---
+
+## 11. `v1.0.0` General Availability Release & Full 3-Task Validation (`validation_v10_tasks.json`)
+
+`v1.0.0` adds `blood-mcp config [client] [bin_path]` (`opencode`, `claude`, `codex`, `cursor`), `CONTRIBUTING.md`, `SECURITY.md`, fixes benchmark `toolCalls` telemetry parsing in `scripts/run_v04_task_suite.py`, and upgrades all GitHub Actions to current Node 24-ready releases (`checkout@v7.0.1`, `upload-artifact@v7.0.2`, `download-artifact@v8.0.2`, `action-gh-release@v3.1.1`).
+
+### Product Validation (`blood 0.0.25`)
+
+- `blood check`: `ok: check` · `blood test`: **26 / 26 passed** · `blood lint`: **`ok: 0 lint findings`**
+- `blood-mcp doctor` + `blood-mcp config opencode|claude|codex|cursor`: **PASS** (auto-resolves `/proc/self/exe` on Linux; explicit `[bin_path]` cross-platform)
+- `validate_product.py`: **PASS (`66` assertions, `native_verify: passed`, `config_snippets: passed`)**
+  - `cold_reindex_ms`: **`411.4 ms`** (vs `1,588.4 ms` in `v0.4.0` — **−74.1%**)
+  - `warm_info_ms`: **`3.2 ms`** (vs `13.2 ms` in `v0.4.0` — **−75.8%**)
+  - `compact_verify_bytes`: **`1,430 B`** (vs `8,358 B` in `v0.4.0` — **−82.9%**)
+  - `compact_search_bytes`: **`455 B`** (vs `2,898 B` in `v0.4.0` — **−84.3%**)
+  - `50q p50 / p95 / max`: **`16.72 / 18.92 / 21.59 ms`** (vs `39.19 ms` p50 in `v0.4.0` — **−57.3%**)
+  - Steady-state 50-query session peak RSS: **`15.60 MB`**
+
+### Full 3-Task `/tmp` Validation (`opencode run --standalone`, `opencode-go/deepseek-v4.1-flash`, `n = 1` per task)
+
+| Task | Exit | Wall Time | CPU (u+s) | Tree RSS | `blood-mcp` RSS | Shell | Total Tokens | MCP Calls (exact `toolCalls`) | Tests | Lint (E/W/A) | `blood-lint.json` |
+|---|---|---:|---:|---:|---:|---:|---:|---|---:|---|---:|
+| **`json_ledger`** | `0` | 153.74 s | **12.99 s** | 888.84 MB | **16.17 MB** | 22 | 1,703,875 | 20 (`guide:9`, `ex:10`, `sym:1`) | **4/4** | **0/0/0** | **none** |
+| **`semver_lite`** | `0` | 134.14 s | **13.51 s** | **669.62 MB** | **16.26 MB** | 9 | 1,087,447 | 33 (`ex:14`, `guide:8`, `sym:6`, `ver:3`, `get:1`, `diag:1`) | **7/7** | **0/0/0** | **none** |
+| **`wordcount_cli`** | `0` | **74.27 s** | **8.03 s** | **728.29 MB** | **16.16 MB** | **4** | **828,858** | 32 (`guide:11`, `sym:9`, `ex:7`, `ver:4`, `info:1`) | **4/4** | 0/0/1 | **none** |
+
+*Summary & caveat:* **3/3** clean exits, **15/15** tests passing, **0** lint errors/warnings, **0** `blood-lint.json` suppression files, all 3 compiled binaries verified end-to-end, and `blood-mcp` steady at **`16.16–16.26 MB` RSS**. Compared to `v0.4.0`, CPU dropped on every single task (**−70.1%** on `json_ledger`, **−16.2%** on `semver_lite`, **−55.8%** on `wordcount_cli`), and `wordcount_cli` improved wall time (**−29.0%**), tokens (**−24.0%**), and tree RSS (**−29.3%**). Single-run LLM variance (`n = 1`) explains the extra exploratory `shell` / `blood_examples` calls on `json_ledger` and `semver_lite`. Raw data: [case-studies/validation_v10_tasks.json](case-studies/validation_v10_tasks.json).

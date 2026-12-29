@@ -79,11 +79,12 @@ Quick CLI usage:
 
 ```sh
 ./blood-mcp --version
-./blood-mcp doctor    # check toolchain, index health, and Clang/BLOOD_CC
+./blood-mcp doctor          # check toolchain, index health, and Clang/BLOOD_CC
+./blood-mcp config opencode # print ready-to-paste snippet (opencode|claude|codex|cursor)
 ./blood-mcp reindex
 ./blood-mcp info
 ./blood-mcp search "json decode"
-./blood-mcp serve     # default when run with no arguments (MCP stdio)
+./blood-mcp serve           # default when run with no arguments (MCP stdio)
 ```
 
 ## Configure your MCP client
@@ -137,14 +138,19 @@ command = "/path/to/blood-mcp"
 
 ## Validation & Case Studies
 
-* **Full Validation Report (`v0.4.0` → `v0.9.0`):** [VALIDATION.md](VALIDATION.md) — **25/25 Blood tests**, **0 lint findings**, **66 adversarial/protocol/ranking/guide/security checks**, **100 indexed guide sections** (zero subprocesses), **2.9 ms** warm startup, **16.49 ms p50**, **15.68 MB steady-state RSS**, compact defaults (−84.3% search bytes, −82.9% verify bytes vs `v0.4.0`), and isolated `deepseek-v4.1-flash` benchmarks (**−76.1% CPU / −40% `blood_guide` calls** on `json_ledger`, **−63.9% CPU / 1 shell call** on `semver_lite` vs `v0.4.0`).
+* **Full Validation Report (`v0.4.0` → `v1.0.0`):** [VALIDATION.md](VALIDATION.md) — **26/26 Blood tests**, **0 lint findings**, **66 adversarial/protocol/ranking/guide/security checks**, **100 indexed guide sections** (zero subprocesses), **3.2 ms** warm startup, **16.72 ms p50**, **15.60 MB steady-state RSS**, compact defaults (−84.3% search bytes, −82.9% verify bytes vs `v0.4.0`), and 3-task `/tmp` LLM validation (**3/3 clean exits, 15/15 tests, 0 lint E/W, 0 `blood-lint.json`**).
 * **v0.2 baseline (`blood-mcp` OFF vs ON):** [case-studies/deepseek-v4.1-flash-validation/REPORT.md](case-studies/deepseek-v4.1-flash-validation/REPORT.md)
 * **v0.3 `/tmp`-isolated follow-up:** [case-studies/deepseek-v4.1-flash-validation/REPORT_V03.md](case-studies/deepseek-v4.1-flash-validation/REPORT_V03.md)
 * **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 
+## Contributing & Security
+
+* [CONTRIBUTING.md](CONTRIBUTING.md) — core invariants (zero `.Net`, zero lint findings) and verification commands
+* [SECURITY.md](SECURITY.md) — offline threat model, path traversal defense, and reporting advisories
+
 ## Status
 
-Validated **`v0.9.0`** targeting Blood `0.0.25+` (pre-alpha). Blood's first-party `mcp`, `mcp.stdio`, and `bsqlite` packages are marked early and may evolve before Blood 1.0. Run `python3 scripts/validate_product.py ./blood-mcp` after upgrading toolchains.
+**`v1.0.0`** — validated on Blood `0.0.25` (local) and `0.0.26` (GitHub Actions CI/Release matrix for `linux-x86_64`, `linux-arm64`, and `macos-arm64`). Blood's first-party `mcp`, `mcp.stdio`, and `bsqlite` packages are marked early and may evolve before Blood 1.0. Run `python3 scripts/validate_product.py ./blood-mcp` after upgrading toolchains.
 
 ## License
 

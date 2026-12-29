@@ -193,6 +193,23 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
             "blood_cc_set": doc_rep["blood_cc_set"],
         }
 
+        # 2c. Config snippet generator checks
+        for client, needle in (
+            ("opencode", '"mcp"'),
+            ("claude", "claude mcp add blood -- "),
+            ("codex", "[mcp_servers.blood]"),
+            ("cursor", '"mcpServers"'),
+        ):
+            r_cfg = subprocess.run([str(bin_path), "config", client], text=True, capture_output=True, env=make_env(), timeout=15)
+            assert r_cfg.returncode == 0 and needle in r_cfg.stdout, (client, r_cfg.returncode, r_cfg.stdout, r_cfg.stderr)
+            if sys.platform.startswith("linux"):
+                assert str(bin_path) in r_cfg.stdout, (client, r_cfg.stdout)
+        r_exp = subprocess.run([str(bin_path), "config", "codex", "/opt/blood-mcp"], text=True, capture_output=True, env=make_env(), timeout=15)
+        assert r_exp.returncode == 0 and 'command = "/opt/blood-mcp"' in r_exp.stdout, r_exp.stdout
+        r_bad_cfg = subprocess.run([str(bin_path), "config", "unknown_client"], text=True, capture_output=True, env=make_env(), timeout=15)
+        assert r_bad_cfg.returncode == 2
+        report["checks"]["config_snippets"] = "passed"
+
         # 3. Protocol, happy paths, smart blood_guide, adversarial security, and negative tests
         reqs: list[dict[str, Any]] = [
             {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},

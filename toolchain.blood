@@ -219,7 +219,7 @@ pub fn run_doctor(info: ToolchainInfo, stats: IndexStats) -> DoctorReport needs 
     }
     DoctorReport {
         ok: index_healthy,
-        blood_mcp_version: "0.9.0",
+        blood_mcp_version: "1.0.0",
         blood_version: info.version_line.clone(),
         blood_bin: info.blood_bin.clone(),
         root_dir: info.root_dir.clone(),
@@ -236,4 +236,24 @@ pub fn run_doctor(info: ToolchainInfo, stats: IndexStats) -> DoctorReport needs 
         native_ready,
         hints,
     }
+}
+
+/// Formats a ready-to-paste MCP client configuration snippet for `bin_path`.
+/// Returns `.None` for unrecognized client names.
+pub fn format_client_config(client: str, bin_path: str) -> Option<str> {
+    let c = ascii_lower(trim_ascii(client))
+    let q = std.json.encode(bin_path)
+    if c == "opencode" {
+        return .Some("{\n  \"mcp\": {\n    \"blood\": {\n      \"type\": \"local\",\n      \"command\": [$q],\n      \"enabled\": true\n    }\n  }\n}\n")
+    }
+    if c == "claude" || c == "claude-code" {
+        return .Some("claude mcp add blood -- $bin_path\n")
+    }
+    if c == "codex" {
+        return .Some("[mcp_servers.blood]\ncommand = $q\n")
+    }
+    if c == "cursor" || c == "mcp" || c == "generic" {
+        return .Some("{\n  \"mcpServers\": {\n    \"blood\": {\n      \"command\": $q\n    }\n  }\n}\n")
+    }
+    .None
 }

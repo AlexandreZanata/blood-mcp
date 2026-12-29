@@ -17,7 +17,7 @@ pub fn serve_stdio(info: ToolchainInfo, initial_stats: IndexStats)
     let instructions = "Exact local index and CLI bridge for ${info.version_line}. Prefer blood_search_symbols (multi-token, exact-segment ranked, compact default), blood_guide({ query: \"...\" }) to search all 16 guide topics in one call (or pass topic explicitly), blood_examples (searches file contents), and blood_diagnostics_ref over guessing pre-alpha Blood APIs. Use blood_check (auto-attaches errors.md fix hints) or blood_verify (lean check + test + structured lint in one call) instead of raw shell."
     let cfg = mcp.Session.Config {
         instructions: .Some(instructions),
-        ..mcp.Session.Config.new("blood-mcp", "0.9.0"),
+        ..mcp.Session.Config.new("blood-mcp", "1.0.0"),
     }
     let session = mcp.Session.new(move cfg, move catalog)?
     let runner = mcp.stdio.Runner.new()

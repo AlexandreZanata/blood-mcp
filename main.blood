@@ -7,7 +7,7 @@ pub struct Cli {
     cache_dir: Option<str>,
     @cli.Command(long: "version", short: "V", help: "Print blood-mcp and detected Blood toolchain versions")
     show_version: bool,
-    @cli.Command(positional: true, help: "Subcommand: serve (default), doctor, reindex, info, or search <query>")
+    @cli.Command(positional: true, help: "Subcommand: serve (default), doctor, config [client] [bin_path], reindex, info, or search <query>")
     args: Vec<str>,
 }
 
@@ -28,6 +28,37 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
         u => return cli.report(u),
     }
 
+    let sub = if parsed.args.is_empty() { "serve" } else { parsed.args[0].clone() }
+
+    if sub == "config" {
+        let client = if parsed.args.len() >= 2 { parsed.args[1].clone() } else { "opencode" }
+        let exe_path = if parsed.args.len() >= 3 {
+            let explicit = parsed.args[2].clone()
+            match try std.sys.Fs.resolve(explicit) {
+                .Ok(p) => p,
+                .Err(_) => explicit,
+            }
+        } else {
+            match try std.sys.Fs.resolve("/proc/self/exe") {
+                .Ok(p) => p,
+                .Err(_) => match find_on_path("blood-mcp") {
+                    .Some(found) => match try std.sys.Fs.resolve(found) {
+                        .Ok(rp) => rp,
+                        .Err(_) => found,
+                    },
+                    .None => "/path/to/blood-mcp",
+                },
+            }
+        }
+        match format_client_config(client, exe_path) {
+            .Some(snippet) => return write_stdout(snippet),
+            .None => {
+                std.sys.Stdio.eprintln("blood-mcp: unknown client '$client' (expected: opencode, claude, codex, or cursor)")
+                return 2
+            }
+        }
+    }
+
     let info = try { discover_toolchain(parsed.cache_dir)? } catch {
         e => {
             std.sys.Stdio.eprintln("blood-mcp: ${e.message}")
@@ -36,10 +67,8 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     }
 
     if parsed.show_version {
-        return write_stdout("blood-mcp 0.9.0 (${info.version_line})\n")
+        return write_stdout("blood-mcp 1.0.0 (${info.version_line})\n")
     }
-
-    let sub = if parsed.args.is_empty() { "serve" } else { parsed.args[0].clone() }
 
     if sub == "reindex" {
         let stats = try { rebuild_index(info)? } catch {
@@ -103,6 +132,6 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
         return 0
     }
 
-    std.sys.Stdio.eprintln("blood-mcp: unknown command '$sub' (expected: serve, doctor, reindex, info, or search)")
+    std.sys.Stdio.eprintln("blood-mcp: unknown command '$sub' (expected: serve, doctor, config, reindex, info, or search)")
     2
 }
