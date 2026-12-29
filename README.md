@@ -43,6 +43,9 @@ Pre-alpha languages move fast: `blood 0.0.25` today, breaking changes next week.
 Requires Blood (`0.0.25+`) and Clang 16+ (or `BLOOD_CC=/path/to/clang`):
 
 ```sh
+# If your installed Blood version differs from package.lock (e.g. 0.0.26 vs 0.0.25):
+blood pkg update
+
 blood check
 blood test
 blood lint

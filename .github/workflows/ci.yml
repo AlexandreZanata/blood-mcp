@@ -24,6 +24,7 @@ jobs:
       - name: Check, test, lint, and build
         run: |
           blood --version
+          blood pkg update
           blood check
           blood test
           blood lint
