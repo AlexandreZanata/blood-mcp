@@ -1,0 +1,174 @@
+/// Toolchain discovery and local cache path resolution for `blood-mcp`.
+namespace blood_mcp
+
+@derive(std.Eq, std.Show, std.Json)
+pub struct ToolchainInfo {
+    pub version_line: str,
+    pub version_key: str,
+    pub blood_bin: str,
+    pub root_dir: str,
+    pub skill_dir: str,
+    pub migrations_dir: str,
+    pub cache_dir: str,
+    pub index_db_path: str,
+}
+
+@derive(std.Eq, std.Show)
+pub struct ConfigError {
+    pub message: str,
+}
+
+/// Sanitizes a version string so it is safe as a filename segment.
+pub fn version_slug(version_line: str) -> str {
+    let n = version_line.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    for i in 0..n {
+        let b = version_line.byte(i)
+        let ok = (b >= 97u8 && b <= 122u8)
+            || (b >= 65u8 && b <= 90u8)
+            || (b >= 48u8 && b <= 57u8)
+            || b == 46u8
+            || b == 45u8
+            || b == 95u8
+        if ok {
+            out.push_byte(b)
+        } else {
+            out.push_byte(95u8)
+        }
+    }
+    let s = (try out.to_str()).unwrap_or("unknown")
+    if s.is_empty() { "unknown" } else { s }
+}
+
+/// Resolves the `blood` executable path (`BLOOD_BIN` env override or `"blood"` on `PATH`).
+pub fn resolve_blood_bin() -> str needs { std.sys.Env } {
+    match std.sys.Env.var_non_empty("BLOOD_BIN") {
+        .Some(v) => v,
+        .None => "blood",
+    }
+}
+
+/// Resolves the writable cache directory for `blood-mcp` SQLite indexes.
+pub fn resolve_cache_dir(override_dir: Option<str>) -> str needs { std.sys.Env } fails { ConfigError } {
+    if override_dir is .Some(d) {
+        if !d.is_empty() {
+            return d.clone()
+        }
+    }
+    if std.sys.Env.var_non_empty("BLOOD_MCP_CACHE") is .Some(v) {
+        return v
+    }
+    if std.sys.Env.var_non_empty("XDG_CACHE_HOME") is .Some(xdg) {
+        return std.path.join(xdg, "blood-mcp")
+    }
+    if std.sys.Env.var_non_empty("HOME") is .Some(home) {
+        let dot_cache = std.path.join(home, ".cache")
+        return std.path.join(dot_cache, "blood-mcp")
+    }
+    fail ConfigError { message: "could not determine cache directory: set BLOOD_MCP_CACHE or HOME" }
+}
+
+priv fn run_blood_version(blood_bin: str) -> str needs { std.sys.Process } fails { ConfigError } {
+    let cmd = std.sys.command(blood_bin)
+    cmd.args.push("--version")
+    cmd.timeout_ns = 10_000_000_000u64
+    let out = try { std.sys.Process.run_status(cmd)? } catch {
+        e => fail ConfigError { message: "failed to execute '$blood_bin --version': $e" },
+    }
+    if !(out.status is .Code { code: 0u8 }) {
+        let err_msg = trim_ascii(out.stderr)
+        fail ConfigError { message: "'$blood_bin --version' failed: $err_msg" }
+    }
+    let line = trim_ascii(out.stdout)
+    if line.is_empty() {
+        fail ConfigError { message: "'$blood_bin --version' returned empty output" }
+    }
+    line
+}
+
+priv fn has_skill_dir(root: str) -> bool needs { std.sys.Fs } {
+    let sig = std.path.join(std.path.join(std.path.join(root, "share"), "skill"), "std.sig")
+    std.sys.Fs.exists(sig) ?? false
+}
+
+priv fn find_on_path(bin_name: str) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    if bin_name.contains("/") {
+        let ok = std.sys.Fs.exists(bin_name) ?? false
+        return if ok { .Some(bin_name.clone()) } else { .None }
+    }
+    let path_env = std.sys.Env.var_non_empty("PATH") ?? return .None
+    for dir in path_env.split(":") {
+        if dir.is_empty() {
+            continue
+        }
+        let cand = std.path.join(dir, bin_name)
+        if std.sys.Fs.exists(cand) ?? false {
+            return .Some(move cand)
+        }
+    }
+    .None
+}
+
+priv fn resolve_root_dir(blood_bin: str) -> str needs { std.sys.Env, std.sys.Fs } fails { ConfigError } {
+    if std.sys.Env.var_non_empty("BLOOD_TOOLCHAIN_DIR") is .Some(dir) {
+        if has_skill_dir(dir) {
+            return dir
+        }
+    }
+    if find_on_path(blood_bin) is .Some(cand) {
+        if (try std.sys.Fs.resolve(cand)) is .Ok(resolved) {
+            if (try path_parent_safe(resolved)) is .Ok(bin_dir) {
+                if (try path_parent_safe(bin_dir)) is .Ok(root) {
+                    if has_skill_dir(root) {
+                        return root
+                    }
+                }
+            }
+        }
+    }
+    if std.sys.Env.var_non_empty("HOME") is .Some(home) {
+        let fallback = std.path.join(std.path.join(home, ".blood"), "default")
+        if has_skill_dir(fallback) {
+            if (try std.sys.Fs.resolve(fallback)) is .Ok(real) {
+                return real
+            }
+            return fallback
+        }
+    }
+    fail ConfigError {
+        message: "could not locate Blood toolchain share/skill/std.sig; set BLOOD_TOOLCHAIN_DIR to your Blood toolchain folder",
+    }
+}
+
+priv fn path_parent_safe(p: str) -> str fails { ConfigError } {
+    try { std.path.parent(p)? } catch {
+        _ => fail ConfigError { message: "path has no parent: $p" },
+    }
+}
+
+/// Discovers the installed Blood toolchain and builds `ToolchainInfo`.
+pub fn discover_toolchain(cache_override: Option<str>) -> ToolchainInfo
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process }
+    fails { ConfigError }
+{
+    let blood_bin = resolve_blood_bin()
+    let version_line = run_blood_version(blood_bin)?
+    let version_key = version_slug(version_line)
+    let root_dir = resolve_root_dir(blood_bin)?
+    let share_dir = std.path.join(root_dir, "share")
+    let skill_dir = std.path.join(share_dir, "skill")
+    let migrations_dir = std.path.join(share_dir, "migrations")
+    let cache_dir = resolve_cache_dir(cache_override)?
+    let db_name = "index-$version_key.db"
+    let index_db_path = std.path.join(cache_dir, db_name)
+    ToolchainInfo {
+        version_line,
+        version_key,
+        blood_bin,
+        root_dir,
+        skill_dir,
+        migrations_dir,
+        cache_dir,
+        index_db_path,
+    }
+}

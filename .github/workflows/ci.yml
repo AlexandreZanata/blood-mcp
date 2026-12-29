@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      BLOOD_TOOLCHAIN_AUTO: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Clang and Blood
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld
+          curl -fsSL https://blood-lang.org/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Check, test, lint, and build
+        run: |
+          blood --version
+          blood check
+          blood test
+          blood lint
+          blood build -o ./blood-mcp
+          ./blood-mcp --version

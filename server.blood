@@ -1,0 +1,48 @@
+/// MCP stdio server loop backed by Blood's official `mcp` and `mcp.stdio` packages.
+namespace blood_mcp
+
+pub fn serve_stdio(info: ToolchainInfo, initial_stats: IndexStats)
+    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio }
+    fails { mcp.Error, mcp.stdio.Error }
+{
+    let catalog = build_catalog()?
+    let instructions = "Exact local index and CLI bridge for ${info.version_line}. Always prefer blood_search_symbols, blood_get_symbol, blood_guide, and blood_diagnostics_ref over guessing pre-alpha Blood APIs. Use blood_check to verify edits with automatic fix hints."
+    let cfg = mcp.Session.Config {
+        instructions: .Some(instructions),
+        ..mcp.Session.Config.new("blood-mcp", "0.2.0"),
+    }
+    let session = mcp.Session.new(move cfg, move catalog)?
+    let runner = mcp.stdio.Runner.new()
+    let stats = initial_stats.clone()
+
+    loop {
+        match runner.next(mut session)? {
+            .Some(ev) => {
+                match ev {
+                    .CallTool { call } => {
+                        let id = call.id
+                        let (result, next_stats) = dispatch_tool(info, stats, call)
+                        if next_stats is .Some(fresh) {
+                            stats = fresh
+                        }
+                        let _ = session.reply_tool(id, move result)
+                    }
+                    .ReadResource { request } => {
+                        let id = request.id
+                        match dispatch_resource(info, stats, request.uri) {
+                            .Ok(contents) => {
+                                let _ = session.reply_resource_contents(id, move contents)
+                            }
+                            .Err(err) => {
+                                let _ = session.reply_error(id, move err)
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            .None => break,
+        }
+    }
+    let _ = runner.flush(mut session)?
+}

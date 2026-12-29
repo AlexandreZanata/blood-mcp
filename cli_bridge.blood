@@ -1,0 +1,397 @@
+/// Safe subprocess bridges to the installed `blood` CLI and read-only access
+/// to bundled examples and reference documents.
+namespace blood_mcp
+
+@derive(std.Eq, std.Show)
+pub struct BridgeError {
+    pub message: str,
+}
+
+@derive(std.Eq, std.Show, std.Json)
+pub struct EnrichedCheck {
+    pub ok: bool,
+    pub exit_code: u64,
+    pub raw_json: str,
+    pub diagnostics: Vec<str>,
+    pub matched_hints: Vec<DiagRef>,
+}
+
+@derive(std.Eq, std.Show, std.Json)
+pub struct CommandResult {
+    pub ok: bool,
+    pub exit_code: u64,
+    pub stdout: str,
+    pub stderr: str,
+}
+
+@derive(std.Eq, std.Show, std.Json)
+pub struct TestRefusal {
+    pub name: str,
+    pub why: str,
+}
+
+@derive(std.Eq, std.Show, std.Json)
+pub struct TestRunArgs {
+    pub project_dir: str,
+    pub targets: Vec<str> = [],
+    pub filter: str = "",
+    pub exact: bool = false,
+    pub tags: Vec<str> = [],
+    pub skip_tags: Vec<str> = [],
+    pub fail_fast: bool = false,
+    pub list_only: bool = false,
+    pub engine: str = "auto",
+    pub seed: Option<u64> = .None,
+    pub replay: str = "",
+}
+
+@derive(std.Eq, std.Show, std.Json)
+pub struct TestRunResult {
+    pub ok: bool,
+    pub exit_code: u64,
+    pub listing: bool,
+    pub requested_engine: str,
+    pub listed: u64,
+    pub picked: u64,
+    pub executed: u64,
+    pub cached: u64,
+    pub passed: u64,
+    pub failed: u64,
+    pub skipped: u64,
+    pub refused: u64,
+    pub omitted: u64,
+    pub refusals: Vec<TestRefusal>,
+    pub raw_json: str,
+}
+
+/// Validates a single relative filename segment (prevents path traversal).
+pub fn is_safe_leaf(name: str) -> bool {
+    if name.is_empty() || name == "." || name == ".." {
+        return false
+    }
+    !name.contains("/") && !name.contains("\\") && !name.contains("..")
+}
+
+priv fn exit_code_u64(status: std.sys.Exit) -> u64 {
+    match status {
+        .Code { code } => code.to_u64(),
+        .Signal { number } => 128u64 + number.to_u64(),
+        .Unknown => 255u64,
+    }
+}
+
+/// Runs `blood` with the given arguments and optional working directory.
+pub fn run_blood_cli(
+    info: ToolchainInfo,
+    cwd: str,
+    args: Vec<str>,
+    timeout_secs: u64,
+) -> CommandResult needs { std.sys.Process } fails { BridgeError } {
+    let cmd = std.sys.command(info.blood_bin)
+    for a in args {
+        cmd.args.push(a.clone())
+    }
+    if !cwd.is_empty() {
+        cmd.cwd = cwd.clone()
+    }
+    cmd.timeout_ns = timeout_secs * 1_000_000_000u64
+    let out = try { std.sys.Process.run_status(cmd)? } catch {
+        e => fail BridgeError { message: "failed to run '${info.blood_bin}': $e" },
+    }
+    let code = exit_code_u64(out.status)
+    CommandResult {
+        ok: code == 0,
+        exit_code: code,
+        stdout: out.stdout,
+        stderr: out.stderr,
+    }
+}
+
+/// Runs `blood --json check` on `project_dir` and enriches diagnostic codes with `errors.md` fixes.
+pub fn run_check_enriched(
+    info: ToolchainInfo,
+    project_dir: str,
+    targets: Vec<str>,
+) -> EnrichedCheck needs { std.sys.Fs, std.sys.Process } fails { BridgeError } {
+    let args: Vec<str> = ["--json", "check"]
+    for t in targets {
+        if !trim_ascii(t).is_empty() {
+            args.push(t.clone())
+        }
+    }
+    let res = run_blood_cli(info, project_dir, args, 60)?
+    let raw_json = trim_ascii(res.stdout)
+    let diagnostics: Vec<str> = []
+    let ok = res.ok
+    if !raw_json.is_empty() {
+        let raw_bytes = std.bytes.of_str(raw_json)
+        let cur = std.json.Cursor.new(raw_bytes.view_of())
+        if (try cur.opt_bool("ok")) is .Ok(.Some(v)) {
+            ok = v
+        }
+        if (try cur.get_field("diagnostics")) is .Ok(.Some(arr)) {
+            let c = arr
+            loop {
+                let nxt = try c.next_elem()
+                match nxt {
+                    .Ok(.Some(item)) => {
+                        if (try item.as_str()) is .Ok(s) {
+                            diagnostics.push(move s)
+                        }
+                    }
+                    _ => break,
+                }
+            }
+        }
+        if diagnostics.is_empty() {
+            if (try cur.opt_str("message")) is .Ok(.Some(msg)) {
+                diagnostics.push(move msg)
+            }
+        }
+    }
+    if diagnostics.is_empty() && !ok && !trim_ascii(res.stderr).is_empty() {
+        diagnostics.push(trim_ascii(res.stderr))
+    }
+
+    let matched_hints: Vec<DiagRef> = []
+    let seen_codes: Set<str> = Set.new()
+    if (try all_diagnostic_codes(info.index_db_path)) is .Ok(known) {
+        let known_view = known.view_of()
+        for msg in diagnostics {
+            let codes = extract_diag_codes(msg, known_view)
+            for code in codes {
+                if !seen_codes.contains(code) {
+                    seen_codes.insert(code.clone())
+                    if (try lookup_diagnostics(info.index_db_path, code)) is .Ok(refs) {
+                        for r in move refs {
+                            if r.code == code {
+                                matched_hints.push(move r)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    EnrichedCheck {
+        ok,
+        exit_code: res.exit_code,
+        raw_json: if raw_json.is_empty() { res.stderr.clone() } else { raw_json },
+        diagnostics,
+        matched_hints,
+    }
+}
+
+/// Parses structured JSON output emitted by `blood --json test`.
+pub fn parse_test_json(raw_json: str, exit_code: u64, fallback_stderr: str) -> TestRunResult {
+    let trimmed = trim_ascii(raw_json)
+    let ok = exit_code == 0
+    let listing = false
+    let requested_engine = "auto"
+    let listed = 0u64
+    let picked = 0u64
+    let executed = 0u64
+    let cached = 0u64
+    let passed = 0u64
+    let failed = 0u64
+    let skipped = 0u64
+    let refused = 0u64
+    let omitted = 0u64
+    let refusals: Vec<TestRefusal> = []
+
+    if !trimmed.is_empty() {
+        let raw_bytes = std.bytes.of_str(trimmed)
+        let cur = std.json.Cursor.new(raw_bytes.view_of())
+        if (try cur.opt_bool("ok")) is .Ok(.Some(v)) {
+            ok = v
+        }
+        if (try cur.opt_bool("listing")) is .Ok(.Some(v)) {
+            listing = v
+        }
+        if (try cur.opt_str("requested_engine")) is .Ok(.Some(v)) {
+            requested_engine = v
+        }
+        if (try cur.opt_u64("listed")) is .Ok(.Some(v)) {
+            listed = v
+        }
+        if (try cur.opt_u64("picked")) is .Ok(.Some(v)) {
+            picked = v
+        }
+        if (try cur.opt_u64("executed")) is .Ok(.Some(v)) {
+            executed = v
+        }
+        if (try cur.opt_u64("cached")) is .Ok(.Some(v)) {
+            cached = v
+        }
+        if (try cur.opt_u64("passed")) is .Ok(.Some(v)) {
+            passed = v
+        }
+        if (try cur.opt_u64("failed")) is .Ok(.Some(v)) {
+            failed = v
+        }
+        if (try cur.opt_u64("skipped")) is .Ok(.Some(v)) {
+            skipped = v
+        }
+        if (try cur.opt_u64("refused")) is .Ok(.Some(v)) {
+            refused = v
+        }
+        if (try cur.opt_u64("omitted")) is .Ok(.Some(v)) {
+            omitted = v
+        }
+        if (try cur.get_field("refusals")) is .Ok(.Some(arr)) {
+            let c = arr
+            loop {
+                match try c.next_elem() {
+                    .Ok(.Some(item)) => {
+                        let name = match try item.opt_str("name") {
+                            .Ok(.Some(s)) => s,
+                            _ => "",
+                        }
+                        let why = match try item.opt_str("why") {
+                            .Ok(.Some(s)) => s,
+                            _ => "",
+                        }
+                        if !name.is_empty() || !why.is_empty() {
+                            refusals.push(TestRefusal { name, why })
+                        }
+                    }
+                    _ => break,
+                }
+            }
+        }
+    }
+
+    TestRunResult {
+        ok,
+        exit_code,
+        listing,
+        requested_engine,
+        listed,
+        picked,
+        executed,
+        cached,
+        passed,
+        failed,
+        skipped,
+        refused,
+        omitted,
+        refusals,
+        raw_json: if trimmed.is_empty() { fallback_stderr.clone() } else { trimmed },
+    }
+}
+
+/// Runs `blood --json test` inside `args.project_dir` with validated flags.
+pub fn run_tests_structured(
+    info: ToolchainInfo,
+    args: TestRunArgs,
+) -> TestRunResult needs { std.sys.Process } fails { BridgeError } {
+    let eng = ascii_lower(trim_ascii(args.engine))
+    if eng != "" && eng != "auto" && eng != "vm" && eng != "native" {
+        fail BridgeError { message: "invalid engine '${args.engine}' (expected: auto, vm, or native)" }
+    }
+    let cmd_args: Vec<str> = ["--json", "test"]
+    for t in args.targets {
+        if !trim_ascii(t).is_empty() {
+            cmd_args.push(t.clone())
+        }
+    }
+    if !trim_ascii(args.filter).is_empty() {
+        cmd_args.push("-k")
+        cmd_args.push(args.filter.clone())
+    }
+    if args.exact {
+        cmd_args.push("--exact")
+    }
+    for tag in args.tags {
+        if !trim_ascii(tag).is_empty() {
+            cmd_args.push("--tag")
+            cmd_args.push(tag.clone())
+        }
+    }
+    for stag in args.skip_tags {
+        if !trim_ascii(stag).is_empty() {
+            cmd_args.push("--skip-tag")
+            cmd_args.push(stag.clone())
+        }
+    }
+    if args.fail_fast {
+        cmd_args.push("--fail-fast")
+    }
+    if args.list_only {
+        cmd_args.push("--list")
+    }
+    if eng == "vm" || eng == "native" {
+        cmd_args.push("--engine")
+        cmd_args.push(eng)
+    }
+    if args.seed is .Some(seed) {
+        cmd_args.push("--seed")
+        cmd_args.push("$seed")
+    }
+    if !trim_ascii(args.replay).is_empty() {
+        cmd_args.push("--replay")
+        cmd_args.push(args.replay.clone())
+    }
+    let res = run_blood_cli(info, args.project_dir, cmd_args, 120)?
+    parse_test_json(res.stdout, res.exit_code, res.stderr)
+}
+
+/// Lists bundled example files under `<toolchain>/share/skill/examples`.
+pub fn list_examples(info: ToolchainInfo) -> Vec<str> needs { std.sys.Fs } fails { BridgeError } {
+    let ex_dir = std.path.join(info.skill_dir, "examples")
+    let entries = try { std.sys.Fs.list(ex_dir)? } catch {
+        e => fail BridgeError { message: "failed to list examples dir '$ex_dir': $e" },
+    }
+    let out: Vec<str> = []
+    for entry in entries {
+        if entry.name.ends_with(".blood") {
+            out.push(entry.name.clone())
+        } else if entry.kind is .Dir {
+            let sub = std.path.join(ex_dir, entry.name)
+            if (try std.sys.Fs.list(sub)) is .Ok(sub_entries) {
+                for se in sub_entries {
+                    if se.name.ends_with(".blood") {
+                        out.push("${entry.name}/${se.name}")
+                    }
+                }
+            }
+        }
+    }
+    out.sort()
+    out
+}
+
+/// Reads a bundled example (either `"tour.blood"` or `"cli/main.blood"`).
+pub fn read_example(info: ToolchainInfo, rel_name: str) -> str needs { std.sys.Fs } fails { BridgeError } {
+    let cleaned = trim_ascii(rel_name)
+    let parts = cleaned.split("/")
+    if parts.is_empty() || parts.len() > 2 {
+        fail BridgeError { message: "invalid example name '$rel_name'" }
+    }
+    for p in parts {
+        if !is_safe_leaf(p) {
+            fail BridgeError { message: "unsafe example path '$rel_name'" }
+        }
+    }
+    let full = std.path.join(info.skill_dir, "examples")
+    for p in parts {
+        full = std.path.join(full, p)
+    }
+    try { std.sys.Fs.read_text(full)? } catch {
+        std.sys.IoError { .. } => fail BridgeError { message: "example not found: '$rel_name'" },
+        std.Malformed { .. } => fail BridgeError { message: "example is not valid UTF-8: '$rel_name'" },
+    }
+}
+
+/// Reads a bundled reference file safely from `share/skill/references` or `share/migrations`.
+pub fn read_doc_file(base_dir: str, file_name: str) -> str needs { std.sys.Fs } fails { BridgeError } {
+    if !is_safe_leaf(file_name) {
+        fail BridgeError { message: "unsafe doc name '$file_name'" }
+    }
+    let full = std.path.join(base_dir, file_name)
+    try { std.sys.Fs.read_text(full)? } catch {
+        std.sys.IoError { .. } => fail BridgeError { message: "doc not found: '$full'" },
+        std.Malformed { .. } => fail BridgeError { message: "doc is not valid UTF-8: '$full'" },
+    }
+}

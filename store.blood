@@ -1,0 +1,449 @@
+/// Local SQLite index backed by Blood's first-party `bsqlite` package.
+namespace blood_mcp
+
+@derive(std.Eq, std.Show, std.Json)
+pub struct IndexStats {
+    pub blood_version: str,
+    pub index_db_path: str,
+    pub std_count: u64,
+    pub pkg_count: u64,
+    pub diag_count: u64,
+    pub rebuilt: bool,
+}
+
+@derive(std.Eq, std.Show)
+pub struct StoreError {
+    pub message: str,
+}
+
+priv fn map_db_err(ctx: str, e: bsqlite.Error) -> StoreError {
+    StoreError { message: "$ctx: ${bsqlite.error_text(e)}" }
+}
+
+priv fn ensure_cache_dir(dir: str) needs { std.sys.Fs } fails { StoreError } {
+    try { std.sys.Fs.make_dir_all(dir)? } catch {
+        e => fail StoreError { message: "failed to create cache dir '$dir': $e" },
+    }
+}
+
+priv fn read_meta(mut db: bsqlite.Database, key: str) -> Option<str> needs { std.sys.Fs } fails { StoreError } {
+    let rs = try {
+        db.query_params(
+            "SELECT value FROM meta WHERE key = ?",
+            [bsqlite.OwnedVal.text(key)],
+        )?
+    } catch {
+        e => fail map_db_err("read_meta", e),
+    }
+    if rs.is_empty() {
+        return .None
+    }
+    match rs.cell(0, 0) {
+        .Some(v) => v.as_str(),
+        .None => .None,
+    }
+}
+
+priv fn init_schema(mut db: bsqlite.Database) needs { std.sys.Fs } fails { StoreError } {
+    let ddl = "
+CREATE TABLE IF NOT EXISTS meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS symbols (
+    id INTEGER PRIMARY KEY,
+    scope TEXT NOT NULL,
+    pkg_name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    name_lc TEXT NOT NULL,
+    ns_path TEXT NOT NULL,
+    leaf TEXT NOT NULL,
+    leaf_lc TEXT NOT NULL,
+    needs_text TEXT NOT NULL,
+    needs_lc TEXT NOT NULL,
+    fails_text TEXT NOT NULL,
+    fails_lc TEXT NOT NULL,
+    signature TEXT NOT NULL,
+    sig_lc TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_symbols_name_lc ON symbols(name_lc);
+CREATE INDEX IF NOT EXISTS idx_symbols_leaf_lc ON symbols(leaf_lc);
+CREATE INDEX IF NOT EXISTS idx_symbols_pkg ON symbols(pkg_name);
+CREATE TABLE IF NOT EXISTS diagnostics (
+    code TEXT PRIMARY KEY,
+    raised_when TEXT NOT NULL,
+    fix TEXT NOT NULL
+);
+"
+    let _ = try { db.exec(ddl)? } catch {
+        e => fail map_db_err("init_schema", e),
+    }
+}
+
+priv fn read_file_text(path: str) -> str needs { std.sys.Fs } fails { StoreError } {
+    try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { .. } => fail StoreError { message: "failed to read file '$path'" },
+        std.Malformed { .. } => fail StoreError { message: "file is not valid UTF-8: '$path'" },
+    }
+}
+
+/// Checks whether the existing SQLite index matches `info.version_line` and returns its stats.
+pub fn load_existing_stats(info: ToolchainInfo) -> Option<IndexStats> needs { std.sys.Fs } {
+    if !(std.sys.Fs.exists(info.index_db_path) ?? false) {
+        return .None
+    }
+    let res: Result<IndexStats, StoreError> = try {
+        let db = try { bsqlite.Database.open(info.index_db_path)? } catch {
+            e => fail map_db_err("open", e),
+        }
+        defer db.close()
+        let ver = read_meta(mut db, "blood_version")? ?? return .None
+        if ver != info.version_line {
+            return .None
+        }
+        let std_s = read_meta(mut db, "std_count")? ?? "0"
+        let pkg_s = read_meta(mut db, "pkg_count")? ?? "0"
+        let diag_s = read_meta(mut db, "diag_count")? ?? "0"
+        IndexStats {
+            blood_version: ver,
+            index_db_path: info.index_db_path.clone(),
+            std_count: std.num.parse_u64(std_s) ?? 0,
+            pkg_count: std.num.parse_u64(pkg_s) ?? 0,
+            diag_count: std.num.parse_u64(diag_s) ?? 0,
+            rebuilt: false,
+        }
+    }
+    match res {
+        .Ok(stats) => .Some(move stats),
+        .Err(_) => .None,
+    }
+}
+
+/// Rebuilds the SQLite index from the installed toolchain's `std.sig`, `pkg.sig`, and `errors.md`.
+pub fn rebuild_index(info: ToolchainInfo) -> IndexStats needs { std.sys.Fs } fails { StoreError } {
+    ensure_cache_dir(info.cache_dir)?
+    let std_path = std.path.join(info.skill_dir, "std.sig")
+    let pkg_path = std.path.join(info.skill_dir, "pkg.sig")
+    let err_path = std.path.join(std.path.join(info.skill_dir, "references"), "errors.md")
+
+    let std_recs = parse_sig_file("std", read_file_text(std_path)?)
+    let pkg_recs = if std.sys.Fs.exists(pkg_path) ?? false {
+        parse_sig_file("pkg", read_file_text(pkg_path)?)
+    } else {
+        []
+    }
+    let diag_recs = if std.sys.Fs.exists(err_path) ?? false {
+        parse_errors_md(read_file_text(err_path)?)
+    } else {
+        []
+    }
+
+    let std_count = std_recs.len()
+    let pkg_count = pkg_recs.len()
+    let diag_count = diag_recs.len()
+
+    let db = try { bsqlite.Database.open_rw(info.index_db_path)? } catch {
+        e => fail map_db_err("open_rw", e),
+    }
+    defer db.close()
+    init_schema(mut db)?
+
+    try {
+        db.transaction { mut tx =>
+            let _ = try { tx.exec("DELETE FROM symbols; DELETE FROM diagnostics; DELETE FROM meta;")? } catch {
+                e => fail map_db_err("clear", e),
+            }
+            for rec in std_recs {
+                let _ = try {
+                    tx.exec_params(
+                        "INSERT INTO symbols (scope, pkg_name, kind, name, name_lc, ns_path, leaf, leaf_lc, needs_text, needs_lc, fails_text, fails_lc, signature, sig_lc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        [
+                            bsqlite.OwnedVal.text(rec.scope),
+                            bsqlite.OwnedVal.text(rec.pkg_name),
+                            bsqlite.OwnedVal.text(rec.kind),
+                            bsqlite.OwnedVal.text(rec.name),
+                            bsqlite.OwnedVal.text(ascii_lower(rec.name)),
+                            bsqlite.OwnedVal.text(rec.namespace_path),
+                            bsqlite.OwnedVal.text(rec.leaf),
+                            bsqlite.OwnedVal.text(ascii_lower(rec.leaf)),
+                            bsqlite.OwnedVal.text(rec.needs_text),
+                            bsqlite.OwnedVal.text(ascii_lower(rec.needs_text)),
+                            bsqlite.OwnedVal.text(rec.fails_text),
+                            bsqlite.OwnedVal.text(ascii_lower(rec.fails_text)),
+                            bsqlite.OwnedVal.text(rec.signature),
+                            bsqlite.OwnedVal.text(ascii_lower(rec.signature)),
+                        ],
+                    )?
+                } catch {
+                    e => fail map_db_err("insert_std", e),
+                }
+            }
+            for rec in pkg_recs {
+                let _ = try {
+                    tx.exec_params(
+                        "INSERT INTO symbols (scope, pkg_name, kind, name, name_lc, ns_path, leaf, leaf_lc, needs_text, needs_lc, fails_text, fails_lc, signature, sig_lc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        [
+                            bsqlite.OwnedVal.text(rec.scope),
+                            bsqlite.OwnedVal.text(rec.pkg_name),
+                            bsqlite.OwnedVal.text(rec.kind),
+                            bsqlite.OwnedVal.text(rec.name),
+                            bsqlite.OwnedVal.text(ascii_lower(rec.name)),
+                            bsqlite.OwnedVal.text(rec.namespace_path),
+                            bsqlite.OwnedVal.text(rec.leaf),
+                            bsqlite.OwnedVal.text(ascii_lower(rec.leaf)),
+                            bsqlite.OwnedVal.text(rec.needs_text),
+                            bsqlite.OwnedVal.text(ascii_lower(rec.needs_text)),
+                            bsqlite.OwnedVal.text(rec.fails_text),
+                            bsqlite.OwnedVal.text(ascii_lower(rec.fails_text)),
+                            bsqlite.OwnedVal.text(rec.signature),
+                            bsqlite.OwnedVal.text(ascii_lower(rec.signature)),
+                        ],
+                    )?
+                } catch {
+                    e => fail map_db_err("insert_pkg", e),
+                }
+            }
+            for d in diag_recs {
+                let _ = try {
+                    tx.exec_params(
+                        "INSERT INTO diagnostics (code, raised_when, fix) VALUES (?, ?, ?)",
+                        [
+                            bsqlite.OwnedVal.text(d.code),
+                            bsqlite.OwnedVal.text(d.raised_when),
+                            bsqlite.OwnedVal.text(d.fix),
+                        ],
+                    )?
+                } catch {
+                    e => fail map_db_err("insert_diag", e),
+                }
+            }
+            let _ = try {
+                tx.exec_params(
+                    "INSERT INTO meta (key, value) VALUES (?, ?)",
+                    [bsqlite.OwnedVal.text("blood_version"), bsqlite.OwnedVal.text(info.version_line)],
+                )?
+            } catch {
+                e => fail map_db_err("insert_meta", e),
+            }
+            let _ = try {
+                tx.exec_params(
+                    "INSERT INTO meta (key, value) VALUES (?, ?)",
+                    [bsqlite.OwnedVal.text("std_count"), bsqlite.OwnedVal.text("$std_count")],
+                )?
+            } catch {
+                e => fail map_db_err("insert_meta", e),
+            }
+            let _ = try {
+                tx.exec_params(
+                    "INSERT INTO meta (key, value) VALUES (?, ?)",
+                    [bsqlite.OwnedVal.text("pkg_count"), bsqlite.OwnedVal.text("$pkg_count")],
+                )?
+            } catch {
+                e => fail map_db_err("insert_meta", e),
+            }
+            let _ = try {
+                tx.exec_params(
+                    "INSERT INTO meta (key, value) VALUES (?, ?)",
+                    [bsqlite.OwnedVal.text("diag_count"), bsqlite.OwnedVal.text("$diag_count")],
+                )?
+            } catch {
+                e => fail map_db_err("insert_meta", e),
+            }
+        }?
+    } catch {
+        StoreError { message } => fail StoreError { message },
+        e => fail StoreError { message: "transaction failed: $e" },
+    }
+
+    IndexStats {
+        blood_version: info.version_line.clone(),
+        index_db_path: info.index_db_path.clone(),
+        std_count,
+        pkg_count,
+        diag_count,
+        rebuilt: true,
+    }
+}
+
+/// Opens the index, rebuilding automatically when absent or stale for the installed compiler.
+pub fn ensure_index(info: ToolchainInfo) -> IndexStats needs { std.sys.Fs } fails { StoreError } {
+    match load_existing_stats(info) {
+        .Some(stats) => stats,
+        .None => rebuild_index(info)?,
+    }
+}
+
+priv fn cell_str(rs: bsqlite.RowSet, row: u64, col: u64) -> str {
+    match rs.cell(row, col) {
+        .Some(v) => v.as_str() ?? "",
+        .None => "",
+    }
+}
+
+priv fn row_to_sig(rs: bsqlite.RowSet, row: u64) -> SigRecord {
+    SigRecord {
+        scope: cell_str(rs, row, 0),
+        pkg_name: cell_str(rs, row, 1),
+        kind: cell_str(rs, row, 2),
+        name: cell_str(rs, row, 3),
+        namespace_path: cell_str(rs, row, 4),
+        leaf: cell_str(rs, row, 5),
+        needs_text: cell_str(rs, row, 6),
+        fails_text: cell_str(rs, row, 7),
+        signature: cell_str(rs, row, 8),
+    }
+}
+
+/// Queries the SQLite index for matching symbols, ordered by relevance.
+pub fn search_symbols(
+    db_path: str,
+    q: SearchQuery,
+) -> Vec<SigRecord> needs { std.sys.Fs } fails { StoreError } {
+    let q_lc = ascii_lower(trim_ascii(q.query))
+    let scope_lc = ascii_lower(trim_ascii(q.scope))
+    let kind_lc = ascii_lower(trim_ascii(q.kind))
+    let pkg_lc = ascii_lower(trim_ascii(q.pkg))
+    let needs_lc = ascii_lower(trim_ascii(q.needs))
+    let fails_lc = ascii_lower(trim_ascii(q.fails))
+    let max_rows = std.num.clamp(q.limit, 1u64, 100u64)
+
+    let db = try { bsqlite.Database.open(db_path)? } catch {
+        e => fail map_db_err("open", e),
+    }
+    defer db.close()
+
+    let sql = "SELECT scope, pkg_name, kind, name, ns_path, leaf, needs_text, fails_text, signature FROM symbols WHERE 1 = 1"
+    let params: Vec<bsqlite.OwnedVal> = []
+    if !scope_lc.is_empty() && scope_lc != "all" {
+        sql.push(" AND scope = ?")
+        params.push(bsqlite.OwnedVal.text(scope_lc))
+    }
+    if !kind_lc.is_empty() && kind_lc != "all" {
+        sql.push(" AND kind = ?")
+        params.push(bsqlite.OwnedVal.text(kind_lc))
+    }
+    if !pkg_lc.is_empty() {
+        sql.push(" AND lower(pkg_name) = ?")
+        params.push(bsqlite.OwnedVal.text(pkg_lc))
+    }
+    if !needs_lc.is_empty() {
+        sql.push(" AND needs_lc LIKE ?")
+        params.push(bsqlite.OwnedVal.text("%$needs_lc%"))
+    }
+    if !fails_lc.is_empty() {
+        sql.push(" AND fails_lc LIKE ?")
+        params.push(bsqlite.OwnedVal.text("%$fails_lc%"))
+    }
+    if !q_lc.is_empty() {
+        sql.push(" AND (name_lc LIKE ? OR leaf_lc LIKE ? OR sig_lc LIKE ?)")
+        let pat = "%$q_lc%"
+        params.push(bsqlite.OwnedVal.text(pat))
+        params.push(bsqlite.OwnedVal.text(pat))
+        params.push(bsqlite.OwnedVal.text(pat))
+        sql.push(" ORDER BY CASE WHEN name_lc = ? THEN 0 WHEN leaf_lc = ? THEN 1 WHEN name_lc LIKE ? THEN 2 WHEN leaf_lc LIKE ? THEN 3 WHEN name_lc LIKE ? THEN 4 ELSE 5 END, name_lc")
+        let prefix_pat = "$q_lc%"
+        params.push(bsqlite.OwnedVal.text(q_lc))
+        params.push(bsqlite.OwnedVal.text(q_lc))
+        params.push(bsqlite.OwnedVal.text(prefix_pat))
+        params.push(bsqlite.OwnedVal.text(prefix_pat))
+        params.push(bsqlite.OwnedVal.text(pat))
+    } else {
+        sql.push(" ORDER BY name_lc")
+    }
+    sql.push(" LIMIT ?")
+    params.push(bsqlite.OwnedVal.Int(max_rows.to_i64()))
+
+    let rs = try { db.query_params(sql, params.view_of())? } catch {
+        e => fail map_db_err("search_symbols", e),
+    }
+
+    let out: Vec<SigRecord> = []
+    for r in 0..rs.len() {
+        let rec = row_to_sig(rs, r)
+        if score_symbol(rec, q) > 0 {
+            out.push(move rec)
+        }
+    }
+    out
+}
+
+/// Fetches exact symbol matches by qualified name or leaf name.
+pub fn get_symbol_exact(db_path: str, symbol: str) -> Vec<SigRecord> needs { std.sys.Fs } fails { StoreError } {
+    let q_lc = ascii_lower(trim_ascii(symbol))
+    if q_lc.is_empty() {
+        return []
+    }
+    let db = try { bsqlite.Database.open(db_path)? } catch {
+        e => fail map_db_err("open", e),
+    }
+    defer db.close()
+    let rs = try {
+        db.query_params(
+            "SELECT scope, pkg_name, kind, name, ns_path, leaf, needs_text, fails_text, signature FROM symbols WHERE name_lc = ? OR leaf_lc = ? LIMIT 50",
+            [bsqlite.OwnedVal.text(q_lc), bsqlite.OwnedVal.text(q_lc)],
+        )?
+    } catch {
+        e => fail map_db_err("get_symbol_exact", e),
+    }
+    let out: Vec<SigRecord> = []
+    for r in 0..rs.len() {
+        out.push(row_to_sig(rs, r))
+    }
+    out
+}
+
+/// Looks up one diagnostic code in the `diagnostics` table, or searches substrings when `query` is partial.
+pub fn lookup_diagnostics(db_path: str, query: str) -> Vec<DiagRef> needs { std.sys.Fs } fails { StoreError } {
+    let q_lc = ascii_lower(trim_ascii(query))
+    let db = try { bsqlite.Database.open(db_path)? } catch {
+        e => fail map_db_err("open", e),
+    }
+    defer db.close()
+    let rs = if q_lc.is_empty() {
+        try { db.query("SELECT code, raised_when, fix FROM diagnostics ORDER BY code LIMIT 200")? } catch {
+            e => fail map_db_err("lookup_diagnostics", e),
+        }
+    } else {
+        let pat = "%$q_lc%"
+        try {
+            db.query_params(
+                "SELECT code, raised_when, fix FROM diagnostics WHERE code = ? OR code LIKE ? OR lower(raised_when) LIKE ? OR lower(fix) LIKE ? ORDER BY CASE WHEN code = ? THEN 0 ELSE 1 END, code LIMIT 25",
+                [
+                    bsqlite.OwnedVal.text(q_lc),
+                    bsqlite.OwnedVal.text(pat),
+                    bsqlite.OwnedVal.text(pat),
+                    bsqlite.OwnedVal.text(pat),
+                    bsqlite.OwnedVal.text(q_lc),
+                ],
+            )?
+        } catch {
+            e => fail map_db_err("lookup_diagnostics", e),
+        }
+    }
+    let out: Vec<DiagRef> = []
+    for r in 0..rs.len() {
+        out.push(DiagRef {
+            code: cell_str(rs, r, 0),
+            raised_when: cell_str(rs, r, 1),
+            fix: cell_str(rs, r, 2),
+        })
+    }
+    out
+}
+
+/// Returns all known diagnostic codes for enriching `blood --json check` outputs.
+pub fn all_diagnostic_codes(db_path: str) -> Vec<str> needs { std.sys.Fs } fails { StoreError } {
+    let db = try { bsqlite.Database.open(db_path)? } catch {
+        e => fail map_db_err("open", e),
+    }
+    defer db.close()
+    let rs = try { db.query("SELECT code FROM diagnostics ORDER BY code")? } catch {
+        e => fail map_db_err("all_diagnostic_codes", e),
+    }
+    let out: Vec<str> = []
+    for r in 0..rs.len() {
+        out.push(cell_str(rs, r, 0))
+    }
+    out
+}
