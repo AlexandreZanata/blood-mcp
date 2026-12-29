@@ -438,7 +438,7 @@ pub fn search_symbols_db(
             params.push(bsqlite.OwnedVal.text(pat))
             params.push(bsqlite.OwnedVal.text(pat))
             params.push(bsqlite.OwnedVal.text(pat))
-            sql.push(" ORDER BY CASE WHEN name_lc = ? THEN 0 WHEN leaf_lc = ? THEN 1 WHEN name_lc LIKE ? ESCAPE '\\' THEN 2 WHEN leaf_lc LIKE ? ESCAPE '\\' THEN 3 WHEN name_lc LIKE ? ESCAPE '\\' THEN 4 ELSE 5 END, name_lc")
+            sql.push(" ORDER BY CASE WHEN name_lc = ? THEN 0 WHEN leaf_lc = ? THEN 1 WHEN name_lc LIKE ? ESCAPE '\\' THEN 2 WHEN leaf_lc LIKE ? ESCAPE '\\' THEN 3 WHEN name_lc LIKE ? ESCAPE '\\' THEN 4 ELSE 5 END, CASE WHEN scope = 'std' THEN 0 ELSE 1 END, length(name_lc), name_lc")
             params.push(bsqlite.OwnedVal.text(tok))
             params.push(bsqlite.OwnedVal.text(tok))
             params.push(bsqlite.OwnedVal.text(prefix_pat))
@@ -452,6 +452,10 @@ pub fn search_symbols_db(
                 params.push(bsqlite.OwnedVal.text(pat))
                 params.push(bsqlite.OwnedVal.text(pat))
             }
+            // Tier 0: exact name; Tier 1: exact leaf;
+            // Tier 2: all tokens match exact dot-separated segments (e.g. "json decode" -> std.json.decode);
+            // Tier 3: all tokens in name AND at least one token equals leaf (e.g. "sqlite open" -> bsqlite.Database.open);
+            // Tier 4: all tokens in name; Tier 5: matched across signature.
             sql.push(" ORDER BY CASE WHEN name_lc = ? THEN 0 WHEN leaf_lc = ? THEN 1 WHEN (")
             params.push(bsqlite.OwnedVal.text(q_lc))
             params.push(bsqlite.OwnedVal.text(q_lc))
@@ -459,10 +463,34 @@ pub fn search_symbols_db(
                 if i > 0 {
                     sql.push(" AND ")
                 }
+                sql.push("('.' || name_lc || '.') LIKE ? ESCAPE '\\'")
+                params.push(bsqlite.OwnedVal.text("%.${escape_like_literal(tokens[i])}.%"))
+            }
+            sql.push(") THEN 2 WHEN ((")
+            for i in 0..tokens.len() {
+                if i > 0 {
+                    sql.push(" AND ")
+                }
                 sql.push("name_lc LIKE ? ESCAPE '\\'")
                 params.push(bsqlite.OwnedVal.text("%${escape_like_literal(tokens[i])}%"))
             }
-            sql.push(") THEN 2 ELSE 3 END, name_lc")
+            sql.push(") AND (")
+            for i in 0..tokens.len() {
+                if i > 0 {
+                    sql.push(" OR ")
+                }
+                sql.push("leaf_lc = ?")
+                params.push(bsqlite.OwnedVal.text(tokens[i]))
+            }
+            sql.push(")) THEN 3 WHEN (")
+            for i in 0..tokens.len() {
+                if i > 0 {
+                    sql.push(" AND ")
+                }
+                sql.push("name_lc LIKE ? ESCAPE '\\'")
+                params.push(bsqlite.OwnedVal.text("%${escape_like_literal(tokens[i])}%"))
+            }
+            sql.push(") THEN 4 ELSE 5 END, CASE WHEN scope = 'std' THEN 0 ELSE 1 END, length(name_lc), name_lc")
         }
     } else {
         sql.push(" ORDER BY name_lc")

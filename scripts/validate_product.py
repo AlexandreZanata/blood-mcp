@@ -254,10 +254,13 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
             # Integrity check + v0.5 compact defaults + post-reindex hot-swap query
             call_tool(52, "blood_info", {}),
             call_tool(54, "blood_search_symbols", {"query": "read_text", "pkg": "std", "limit": 5}),
-            # v0.7 multi-token search, project_map cap, and SKILL.md resource
-            call_tool(55, "blood_search_symbols", {"query": "json decode", "pkg": "std", "limit": 5, "format": "json"}),
+            # v0.7/v0.8 multi-token search (with exact-segment ranking), project_map cap, and SKILL.md resource
+            call_tool(55, "blood_search_symbols", {"query": "json decode", "limit": 5, "format": "json"}),
             call_tool(56, "blood_project_map", {"project_dir": str(good_proj), "sig": True, "deps": True, "max_chars": 80}),
             {"jsonrpc": "2.0", "id": 57, "method": "resources/read", "params": {"uri": "blood://SKILL.md"}},
+            call_tool(58, "blood_search_symbols", {"query": "json encode", "limit": 5, "format": "json"}),
+            call_tool(59, "blood_search_symbols", {"query": "map new", "limit": 5, "format": "json"}),
+            call_tool(60, "blood_search_symbols", {"query": "sqlite open", "limit": 5, "format": "json"}),
         ]
         # Only test native engine when Clang is available
         if os.environ.get("BLOOD_CC") or shutil.which("clang"):
@@ -340,9 +343,16 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
         assert compact_search_bytes < 1000, f"expected compact search < 1000B, got {compact_search_bytes}"
         report["timings"]["compact_search_bytes"] = compact_search_bytes
         mt_hits = by_id[55]["result"]["structuredContent"]["matches"]
-        assert mt_hits and any("decode" in h["name"] for h in mt_hits), mt_hits
+        assert mt_hits and mt_hits[0]["name"] == "std.json.decode", mt_hits
         assert "truncated" in by_id[56]["result"]["content"][0]["text"]
         assert by_id[57]["result"]["contents"][0]["text"]
+        je_hits = by_id[58]["result"]["structuredContent"]["matches"]
+        assert je_hits and je_hits[0]["name"] == "std.json.encode", je_hits
+        mn_hits = by_id[59]["result"]["structuredContent"]["matches"]
+        assert mn_hits and mn_hits[0]["name"] == "std.Map.new", mn_hits
+        so_hits = by_id[60]["result"]["structuredContent"]["matches"]
+        so_names = [h["name"] for h in so_hits]
+        assert so_names and so_names[0] == "sql.sqlite.Open" and "bsqlite.Database.open" in so_names, so_hits
 
         if 53 in by_id:
             nat_ver = by_id[53]["result"]["structuredContent"]
@@ -351,7 +361,7 @@ def run_suite(bin_path: Path) -> dict[str, Any]:
         else:
             report["checks"]["native_verify"] = "skipped_no_clang"
 
-        report["checks"]["protocol_security_regression"] = "passed_60_assertions"
+        report["checks"]["protocol_security_regression"] = "passed_63_assertions"
 
         # 4. Corrupted cache recovery
         corrupt_dir = td / "corrupt_cache"

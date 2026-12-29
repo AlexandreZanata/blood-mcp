@@ -158,3 +158,38 @@ Raw files: [case-studies/validation_v05_product.json](case-studies/validation_v0
 | `blood-mcp doctor` (with & without `BLOOD_CC`) | n/a | **PASS** (detects missing `clang`, returns hint) | new |
 
 *Ranking note:* for multi-token queries without `pkg`, SQL currently groups all `name_lc`-matching rows ahead of `sig_lc` matches alphabetically (e.g. `jsonrpc.Notification.decode_params` sorts before `std.json.decode` for `"json decode"`). Exact token-segment boosting is a candidate for `v0.8.0`.
+
+---
+
+## 9. `v0.8.0` Exact-Segment Multi-Token Ranking & End-to-End Benchmark (`validation_v08_tasks.json`)
+
+`v0.8.0` adds exact dot-segment and exact-leaf ranking tiers plus `scope = 'std'` and `length(name_lc)` tie-breakers in both SQL (`store.blood`) and `score_symbol` (`sig_parser.blood`), surfaces CLI errors in `blood_get_symbol.project_show`, and locks the top-ranked symbols into `validate_product.py` (**63 assertions**, **23/23 Blood tests**, **0 lint findings**).
+
+### Real-Corpus Ranking Before → After (`pkg` omitted)
+
+| Query | `v0.7.0` #1 | `v0.8.0` Top Hits |
+|---|---|---|
+| `json decode` | `jsonrpc.Notification.decode_params` | **`std.json.decode`**, `std.json.Doc.decode`, `std.json.Pull.decode` |
+| `json encode` | `decimal.Decimal.encode_json_number` | **`std.json.encode`**, `std.json.Doc.encode`, `std.json.Value.encode` |
+| `fs read_text` | `std.sys.Fs.read_text` | **`std.sys.Fs.read_text`**, `std.test.MemFs.read_text`, `std.sys.Fs.read_text_os` |
+| `sqlite open` | `bsqlite.c_bs_open` | **`sql.sqlite.Open`**, `bsqlite.Pager.open`, `bsqlite.Spill.open`, **`bsqlite.Database.open`** (#4) |
+| `tcp listen` | `std.os.tcp_listen` | **`std.os.tcp_listen`**, `std.os.tcp_listen_with`, `std.os.tcp_listen_reuseport` |
+| `map new` | `arrow.BitmapBuilder.new` | **`std.Map.new`**, `std.SlotMap.new`, `std.BTreeMap.new` |
+
+### Product Validation (`blood 0.0.25`)
+
+- `blood check`: `ok: check` · `blood test`: **23 / 23 passed** · `blood lint`: **`ok: 0 lint findings`**
+- `validate_product.py`: **PASS (`63` assertions)** — `cold_reindex_ms: 621.3`, `warm_info_ms: 7.9`, `compact_verify_bytes: 1,430 B`, `compact_search_bytes: 455 B`, `50q p50/p95/max: 22.19 / 32.69 / 39.97 ms`, peak RSS **`15.54 MB`**.
+
+### Isolated `/tmp` LLM Progression (`opencode run --standalone`, `opencode-go/deepseek-v4.1-flash`, `n = 1` per task)
+
+| Task | Version | Exit | Wall Time | CPU (u+s) | Steps | Total Tokens | Input Tokens | `blood-mcp` RSS | Tests | Lint (E/W/A) | `blood-lint.json` |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| `json_ledger` | `v0.4.0` | `0` | 150.71 s | 43.42 s | 24 | 1,086,102 | 46,237 | 15.70 MB | 6/6 | 0/0/2 | none |
+| `json_ledger` | `v0.5.0` | `0` | 102.91 s | 18.68 s | 17 | 766,547 | 51,063 | 15.73 MB | 4/4 | 0/0/2 | yes |
+| `json_ledger` | **`v0.8.0`** | `0` | **104.07 s (−30.9%)** | **13.90 s (−68.0%)** | 20 | **643,838 (−40.7%)** | **35,534 (−23.1%)** | **15.70 MB** | **5/5** | 0/0/2 | **none** |
+| `semver_lite` | `v0.4.0` | `0` | 57.56 s | 16.13 s | 14 | 504,470 | 46,142 | 15.69 MB | 7/7 | 0/0/0 | none |
+| `semver_lite` | `v0.5.0` | `0` | 82.75 s | 14.69 s | 15 | 466,234 | 30,037 | 15.64 MB | 8/8 | 0/0/0 | none |
+| `semver_lite` | **`v0.8.0`** | `0` | 73.29 s | **7.21 s (−55.3%)** | 20 | 519,428 | **26,565 (−42.4%)** | **15.72 MB** | **8/8** | **0/0/0** | **none** |
+
+*Caveat:* `n = 1` per run introduces LLM variance (e.g. `semver_lite` `v0.8.0` called `blood_guide` 8 times and used 20 steps, raising total cached tokens vs `v0.5.0` even as input tokens hit a new low of `26,565` and CPU dropped to `7.21 s`). Both `v0.8.0` binaries executed cleanly and produced exact expected output. Raw data: [case-studies/validation_v08_tasks.json](case-studies/validation_v08_tasks.json).

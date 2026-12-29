@@ -329,6 +329,11 @@ pub fn split_search_tokens(query: str) -> Vec<str> {
     out
 }
 
+priv fn has_exact_segment(name_lc: str, tok: str) -> bool {
+    let wrapped = ".$name_lc."
+    wrapped.contains(".$tok.")
+}
+
 /// Computes a deterministic relevance score for a candidate symbol (higher is better; 0 = no match).
 pub fn score_symbol(rec: SigRecord, q: SearchQuery) -> u64 {
     let query_lc = ascii_lower(trim_ascii(q.query))
@@ -384,6 +389,8 @@ pub fn score_symbol(rec: SigRecord, q: SearchQuery) -> u64 {
         return 0
     }
     let all_in_name = true
+    let all_exact_seg = true
+    let any_exact_leaf = false
     let any_in_leaf = false
     for tok in tokens {
         let in_name = name_lc.contains(tok)
@@ -395,9 +402,21 @@ pub fn score_symbol(rec: SigRecord, q: SearchQuery) -> u64 {
         if !in_name {
             all_in_name = false
         }
+        if !has_exact_segment(name_lc, tok) {
+            all_exact_seg = false
+        }
+        if leaf_lc == tok {
+            any_exact_leaf = true
+        }
         if in_leaf {
             any_in_leaf = true
         }
+    }
+    if all_exact_seg {
+        return 800
+    }
+    if all_in_name && any_exact_leaf {
+        return 680
     }
     if all_in_name {
         return 600

@@ -1,6 +1,6 @@
 Package {
     name: "blood_mcp"
-    version: "0.7.0"
+    version: "0.8.0"
     entry: "blood_mcp.main"
     caps: [.Clock, .Env, .Fs, .Process, .Stdio]
     deps: [

@@ -2,6 +2,20 @@
 
 All notable changes to `blood-mcp` are documented here.
 
+## [0.8.0] - 2026-12-29
+
+### Changed
+- **Exact-segment multi-token ranking** in `store.blood` and `sig_parser.blood`: adds dot-segment and exact-leaf ranking tiers (`name_lc = q` → `leaf_lc = q` → all tokens exact dot-separated segments → all tokens in name + exact leaf → all tokens in name → signature match), with `scope = 'std'` and shorter `name_lc` tie-breakers. Fixes real corpus rankings without `pkg`:
+  - `"json decode"` → **`std.json.decode`** #1 (was `jsonrpc.Notification.decode_params`)
+  - `"json encode"` → **`std.json.encode`** #1 (was `decimal.Decimal.encode_json_number`)
+  - `"map new"` → **`std.Map.new`** #1 (was `arrow.BitmapBuilder.new`)
+  - `"sqlite open"` → **`sql.sqlite.Open`** #1 and **`bsqlite.Database.open`** #4 (was `bsqlite.c_bs_open`)
+- `blood_get_symbol` now surfaces CLI errors in `project_show` instead of silently returning `""`.
+
+### Added
+- Dedicated exact-segment unit test (**23/23** Blood tests, **0 lint findings**) and 3 real-corpus multi-token ranking assertions in `scripts/validate_product.py` (**63 assertions**).
+- `case-studies/validation_v08_tasks.json`: isolated `/tmp` `deepseek-v4.1-flash` benchmark (`json_ledger` **−40.7% total tokens / −68.0% CPU** and `semver_lite` **−42.4% input tokens / −55.3% CPU** vs `v0.4.0`; zero `blood-lint.json`).
+
 ## [0.7.0] - 2026-12-29
 
 ### Added

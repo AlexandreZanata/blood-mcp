@@ -287,8 +287,9 @@ pub fn dispatch_tool(
         let indexed = get_symbol_exact_db(mut db, args.symbol) ?? []
         let project_show = ""
         if !trim_ascii(args.project_dir).is_empty() {
-            if (try run_blood_cli(info, args.project_dir, ["--json", "show", "--sig", args.symbol.clone()], 30)) is .Ok(out) {
-                project_show = if !trim_ascii(out.stdout).is_empty() { out.stdout } else { out.stderr }
+            project_show = match try run_blood_cli(info, args.project_dir, ["--json", "show", "--sig", args.symbol.clone()], 30) {
+                .Ok(out) => if !trim_ascii(out.stdout).is_empty() { out.stdout } else { out.stderr },
+                .Err(e) => "error: ${e.message}",
             }
         }
         return (structured_or_err(GetSymbolPayload {

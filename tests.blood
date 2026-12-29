@@ -418,3 +418,43 @@ test "parse_lint_json keeps raw fallback when lint fails without parsed findings
     assert lr.exit_code == 2
     assert lr.raw_json == "fatal compiler failure"
 }
+
+test "multi-token ranking prefers exact segments and exact leaf over prefix noise" {
+    provide { std.sys.Host } {
+        let td = std.r#test.TempDir.with_prefix("blood_mcp_seg_")?
+        defer std.r#test.TempDir.close(move td)?
+        let root = td.path()
+        let skill_dir = std.path.join(std.path.join(root, "share"), "skill")
+        let cache_dir = std.path.join(root, "cache")
+        std.sys.Fs.make_dir_all(skill_dir)?
+        std.sys.write_text(
+            std.path.join(skill_dir, "std.sig"),
+            "fn std.json.decode<T: std.Json>(s: str) -> T\nfn std.json.Cursor.decode(c: Cursor) -> u64\nfn std.Map.new<K, V>() -> Map<K, V>\n",
+        )?
+        std.sys.write_text(
+            std.path.join(skill_dir, "pkg.sig"),
+            "fn arrow.BitmapBuilder.new() -> BitmapBuilder\nfn jsonrpc.Notification.decode_params(n: N) -> u64\nfn bsqlite.c_bs_open(p: str) -> i64\nfn bsqlite.Database.open(p: str) -> Database\n",
+        )?
+        let info = ToolchainInfo {
+            version_line: "blood 0.0.25 (seg)",
+            version_key: "blood_0.0.25_seg",
+            blood_bin: "blood",
+            root_dir: root.clone(),
+            skill_dir,
+            migrations_dir: std.path.join(std.path.join(root, "share"), "migrations"),
+            cache_dir: cache_dir.clone(),
+            index_db_path: std.path.join(cache_dir, "index.db"),
+        }
+        let _ = rebuild_index(info)?
+        let j = search_symbols(info.index_db_path, SearchQuery { query: "json decode", limit: 3 })?
+        assert j[0].name == "std.json.decode"
+        let m = search_symbols(info.index_db_path, SearchQuery { query: "map new", limit: 3 })?
+        assert m[0].name == "std.Map.new"
+        let s = search_symbols(info.index_db_path, SearchQuery { query: "sqlite open", limit: 3 })?
+        assert s[0].name == "bsqlite.Database.open"
+        assert score_symbol(j[0], SearchQuery { query: "json decode" }) > score_symbol(
+            parse_sig_line("pkg", "fn jsonrpc.Notification.decode_params(n: N) -> u64") ?? return,
+            SearchQuery { query: "json decode" },
+        )
+    }
+}

@@ -218,7 +218,7 @@ pub fn run_doctor(info: ToolchainInfo, stats: IndexStats) -> DoctorReport needs 
     }
     DoctorReport {
         ok: index_healthy,
-        blood_mcp_version: "0.7.0",
+        blood_mcp_version: "0.8.0",
         blood_version: info.version_line.clone(),
         blood_bin: info.blood_bin.clone(),
         root_dir: info.root_dir.clone(),
